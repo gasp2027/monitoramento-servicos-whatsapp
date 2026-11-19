@@ -218,7 +218,7 @@ export function Monitoramento() {
       <Painel titulo="Monitoramento das execuções">
         <p className="text-sm text-muted-foreground">{resumoFiltros(state.filtros, nomeServico)}</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Emitido em {emitidoEm} por {state.usuario}.
+          Emitido em {emitidoEm}.
         </p>
         <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
           <div><dt className="text-xs text-muted-foreground">Total de execuções no período</dt><dd className="text-xl font-semibold tabular-nums">{fmtNum(d.totalPeriodo)}</dd></div>
