@@ -181,7 +181,7 @@ export function AtualizacaoDiaria() {
       <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-md border border-dashed p-4 text-sm hover:bg-accent">
         <FileSpreadsheet className="h-6 w-6 shrink-0 text-[var(--ring)]" aria-hidden="true" />
         <span className="min-w-0 flex-1">
-          <span className="block font-medium">Planilhas (.xlsx) — selecione as duas de uma vez</span>
+          <span className="block font-medium">Selecionar e Anexar as duas Planilhas de uma vez</span>
           <span className="block truncate text-muted-foreground">
             {arquivos.length ? arquivos.map((f) => f.name).join("  ·  ") : "Escolher arquivos"}
           </span>
