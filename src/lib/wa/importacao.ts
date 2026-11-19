@@ -32,40 +32,83 @@ function datasDoTexto(t: string): string[] {
   return out;
 }
 
-/** Extrai data(s) e quantitativos por serviço do texto do documento Word. */
-export function lerTextoWord(texto: string): ResultadoWord {
-  const linhasTxt = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const avisos: string[] = [];
-  const iExec = linhasTxt.findIndex((l) => /^servi[çc]os executados\s*:?$/i.test(l));
-  if (iExec < 0) {
-    return { datas: [], linhas: [], avisos: ['Não encontrei a seção "Serviços executados" no documento Word.'] };
-  }
-  const intro = linhasTxt.slice(0, iExec).join(" ");
-  const datasIntro = [...new Set(datasDoTexto(intro))];
-  const iFim = linhasTxt.findIndex((l, i) => i > iExec && /^para as avalia/i.test(l));
-  const corpo = linhasTxt.slice(iExec + 1, iFim < 0 ? undefined : iFim);
+/** Converte o conteúdo de uma célula numérica ("929.00", 929, "1.234") em inteiro; null se não for número. */
+export function paraInteiro(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  if (typeof v === "number") return Number.isFinite(v) ? Math.round(v) : null;
+  const t = String(v).trim().replace(/\s/g, "");
+  if (/^\d+$/.test(t)) return Number(t);
+  if (/^\d+\.\d{1,2}$/.test(t)) return Math.round(Number(t)); // 929.00
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) return Math.round(Number(t.replace(/\./g, "").replace(",", "."))); // 1.234,00
+  if (/^\d+,\d{1,2}$/.test(t)) return Math.round(Number(t.replace(",", ".")));
+  return null;
+}
 
-  const linhas: LinhaWord[] = [];
-  let dataAtual = datasIntro.length === 1 ? datasIntro[0] : "";
-  for (const l of corpo) {
-    const q = /^(.+?)\s+[-–—]\s+([\d.]+)\s*$/.exec(l);
-    if (q) {
-      if (!dataAtual) {
-        avisos.push(`Sem data definida para a linha "${l}".`);
-        continue;
+const norm0 = (c: unknown) => String(c ?? "").trim().toLowerCase();
+
+/** A planilha é o Bigdata (quantitativos por serviço e canal)? */
+export function ehBigdata(linhas: unknown[][]): boolean {
+  return linhas.slice(0, 5).some((r) => norm0(r[0]) === "canal" && r.some((c) => norm0(c) === "whatsapp"));
+}
+
+/** A planilha é a exportação de avaliações dos Canais Digitais (LimeSurvey)? */
+export function ehCanaisDigitais(linhas: unknown[][]): boolean {
+  return norm0(linhas[0]?.[0]).startsWith("id da resposta");
+}
+
+/**
+ * Lê o Bigdata: usa só a coluna do canal WhatsApp (hoje, coluna D) e ignora linhas sem valor nesse canal e a linha
+ * "Total". A data vem da célula "Filtros aplicados"; o export precisa cobrir um único dia.
+ */
+export function lerBigdata(linhas: unknown[][]): ResultadoWord {
+  const avisos: string[] = [];
+  const iCab = linhas.findIndex((r) => norm0(r[0]) === "canal" && r.some((c) => norm0(c) === "whatsapp"));
+  if (iCab < 0) {
+    return { datas: [], linhas: [], avisos: ["Não encontrei a coluna WhatsApp no Bigdata (cabeçalho com Canal / APP / Web / WhatsApp)."] };
+  }
+  const col = linhas[iCab].findIndex((c) => norm0(c) === "whatsapp");
+
+  let data = "";
+  const filtro = linhas.map((r) => String(r[0] ?? "")).find((t) => /^filtros aplicados/i.test(t.trim()));
+  if (filtro) {
+    // "data_completa é igual a ou está depois de <início> e está antes de <fim, exclusivo>"
+    const linhaPeriodo = filtro.split(/\r?\n/).find((l) => /depois de|igual a|antes de/i.test(l)) ?? filtro;
+    const datas = datasDoTexto(linhaPeriodo);
+    if (datas.length) {
+      data = datas[0];
+      if (datas.length > 1) {
+        const dias = (Date.parse(datas[1]) - Date.parse(data)) / 86400000;
+        if (dias > 1) {
+          return {
+            datas: [],
+            linhas: [],
+            avisos: [
+              `O Bigdata cobre ${dias} dias (${data.split("-").reverse().join("/")} em diante). Exporte um dia por vez, pois a planilha traz a soma do período.`,
+            ],
+          };
+        }
       }
-      linhas.push({ data: dataAtual, nome: q[1].trim(), quantidade: Number(q[2].replace(/\./g, "")) });
+    }
+  }
+  if (!data) {
+    return { datas: [], linhas: [], avisos: ['Não consegui identificar a data no Bigdata (célula "Filtros aplicados").'] };
+  }
+
+  const out: LinhaWord[] = [];
+  for (const r of linhas.slice(iCab + 1)) {
+    const nome = String(r[0] ?? "").trim();
+    if (!nome || /^total$/i.test(nome) || /^filtros aplicados/i.test(nome) || /^nome servi/i.test(nome)) continue;
+    const q = paraInteiro(r[col]);
+    if (q === null) {
+      if (r[col] !== null && r[col] !== undefined && String(r[col]).trim() !== "") {
+        avisos.push(`Valor não numérico em "${nome}": ${String(r[col])}.`);
+      }
       continue;
     }
-    const d = datasDoTexto(l);
-    if (d.length) dataAtual = d[0];
+    out.push({ data, nome, quantidade: q });
   }
-  if (datasIntro.length > 1 && linhas.length === 0) {
-    avisos.push("O documento tem mais de uma data e não consegui associar os quantitativos a cada dia.");
-  }
-  const datas = [...new Set(linhas.map((x) => x.data))].sort();
-  if (!datas.length) avisos.push("Nenhum quantitativo de serviço foi reconhecido.");
-  return { datas, linhas, avisos };
+  if (!out.length) avisos.push("Nenhum atendimento do WhatsApp encontrado no Bigdata.");
+  return { datas: out.length ? [data] : [], linhas: out, avisos };
 }
 
 /* ------------------------------ planilha ------------------------------ */
@@ -168,6 +211,8 @@ export function lerPlanilha(linhas: unknown[][]): ResultadoPlanilha {
 
 export interface ServicoBanco {
   id: string;
+  inicio?: string;
+  situacao?: string;
   nome: string;
   id_externo: string | null;
   ordem: number;
@@ -222,6 +267,7 @@ export interface LinhaExecucao {
   servicoId: string;
   quantidade: number;
   atual: number | null; // valor já no banco
+  implicito?: boolean; // serviço monitorado sem linha no Bigdata: lançado como 0
   situacao: "nova" | "igual" | "diferente";
 }
 export interface NovoServico {
@@ -288,6 +334,25 @@ export function montarPrevia(
       atual,
       situacao: atual === null ? "nova" : atual === l.quantidade ? "igual" : "diferente",
     });
+  }
+
+  // Serviço monitorado que não aparece no Bigdata no dia = nenhuma execução no WhatsApp (0)
+  for (const d of word.datas) {
+    for (const sv of servicos) {
+      if (sv.inicio && sv.inicio > d) continue;
+      if (sv.situacao && sv.situacao !== "ativo") continue;
+      if (linhasExec.some((l) => l.data === d && l.servicoId === sv.id)) continue;
+      const atual = execucoes.find((e) => e.data === d && e.servico_id === sv.id)?.quantidade ?? null;
+      linhasExec.push({
+        data: d,
+        nomeWord: sv.nome,
+        servicoId: sv.id,
+        quantidade: 0,
+        atual,
+        implicito: true,
+        situacao: atual === null ? "nova" : atual === 0 ? "igual" : "diferente",
+      });
+    }
   }
 
   const canonico = new Map<string, string>();

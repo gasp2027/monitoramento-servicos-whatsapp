@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, FileSpreadsheet, FileText, Loader2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, FileSpreadsheet, Loader2, TriangleAlert } from "lucide-react";
 import * as XLSX from "xlsx";
-import mammoth from "mammoth/mammoth.browser";
 import { supabase } from "@/integrations/supabase/client";
 import { chamar } from "@/lib/wa/config-api";
 import { recarregar } from "@/lib/wa/store";
 import {
+  ehBigdata,
+  ehCanaisDigitais,
+  lerBigdata,
   lerPlanilha,
-  lerTextoWord,
   montarPrevia,
   type AvaliacaoBanco,
   type ExecucaoBanco,
@@ -32,8 +33,7 @@ async function lerTudo<T>(consulta: (de: number, ate: number) => PromiseLike<{ d
 }
 
 export function AtualizacaoDiaria() {
-  const [word, setWord] = useState<File | null>(null);
-  const [planilha, setPlanilha] = useState<File | null>(null);
+  const [arquivos, setArquivos] = useState<File[]>([]);
   const [lendo, setLendo] = useState(false);
   const [gravando, setGravando] = useState(false);
   const [previa, setPrevia] = useState<Previa | null>(null);
@@ -42,20 +42,39 @@ export function AtualizacaoDiaria() {
   const [concluido, setConcluido] = useState<Record<string, number> | null>(null);
 
   async function ler() {
-    if (!word || !planilha) return;
+    if (arquivos.length === 0) return;
     setLendo(true);
     setPrevia(null);
     setConcluido(null);
     try {
-      const texto = (await mammoth.extractRawText({ arrayBuffer: await word.arrayBuffer() })).value;
-      const w = lerTextoWord(texto);
-      const wb = XLSX.read(await planilha.arrayBuffer(), { type: "array" });
-      const linhas = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: null });
-      const p = lerPlanilha(linhas);
+      // Reconhece cada planilha pelo conteúdo (a ordem de envio não importa)
+      let bigdata: unknown[][] | null = null;
+      let canais: unknown[][] | null = null;
+      for (const f of arquivos) {
+        const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
+        const linhas = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null });
+        if (ehBigdata(linhas)) bigdata = linhas;
+        else if (ehCanaisDigitais(linhas)) {
+          canais = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: null });
+        } else throw new Error(`Não reconheci o conteúdo de "${f.name}". Envie o Bigdata e o Canais Digitais.`);
+      }
+      if (!bigdata) throw new Error("Falta o Bigdata (quantitativos por serviço).");
+      if (!canais) throw new Error("Falta a planilha Canais Digitais (avaliações).");
+      const w = lerBigdata(bigdata);
+      const p = lerPlanilha(canais);
 
-      const servicos = await lerTudo<ServicoBanco>((a, b) =>
-        supabase.from("servicos").select("id,nome,id_externo,ordem").order("ordem").range(a, b),
+      const servicosBrutos = await lerTudo<{ id: string; nome: string; id_externo: string | null; ordem: number; inicio_monitoramento: string; situacao: string }>(
+        (a, b) =>
+          supabase.from("servicos").select("id,nome,id_externo,ordem,inicio_monitoramento,situacao").order("ordem").range(a, b),
       );
+      const servicos: ServicoBanco[] = servicosBrutos.map((s) => ({
+        id: s.id,
+        nome: s.nome,
+        id_externo: s.id_externo,
+        ordem: s.ordem,
+        inicio: s.inicio_monitoramento,
+        situacao: s.situacao,
+      }));
       const datas = w.datas.length ? w.datas : [...new Set(p.avaliacoes.map((x) => x.data))];
       const execucoes = datas.length
         ? await lerTudo<ExecucaoBanco>((a, b) =>
@@ -75,7 +94,12 @@ export function AtualizacaoDiaria() {
 
       const pr = montarPrevia(w, p, servicos, execucoes, existentes);
       setPrevia(pr);
-      setSubstituir({});
+      // valor novo maior que o do banco = dia ainda em andamento; já vem marcado para substituir
+      setSubstituir(
+        Object.fromEntries(
+          pr.execucoes.filter((e) => e.situacao === "diferente" && e.atual !== null && e.quantidade > e.atual).map((e) => [`${e.data}|${e.servicoId}`, true]),
+        ),
+      );
       setCriar(Object.fromEntries(pr.novosServicos.map((n) => [n.chave, true])));
     } catch (e) {
       toast.error("Não foi possível ler os arquivos: " + (e instanceof Error ? e.message : "erro"));
@@ -118,7 +142,7 @@ export function AtualizacaoDiaria() {
         }));
       const r = await chamar<{ resultado: Record<string, number> }>("importar", {
         payload: {
-          arquivo: `${word?.name ?? ""} + ${planilha?.name ?? ""}`,
+          arquivo: arquivos.map((f) => f.name).join(" + "),
           substituir: true,
           novos_servicos: novosAtivos.map((n) => ({
             id: n.id,
@@ -149,29 +173,28 @@ export function AtualizacaoDiaria() {
     <section className="rounded-md border bg-card p-5">
       <h3 className="text-lg font-semibold">Atualização diária</h3>
       <p className="mt-1 text-sm text-muted-foreground">
-        Envie o documento Word (datas, quantitativos e regras) e a planilha de avaliações. Nada é gravado antes da sua
-        confirmação, e o que já existe não é duplicado.
+        Envie as duas planilhas exportadas: o <strong>Bigdata</strong> (atendimentos por serviço, de um único dia) e os{" "}
+        <strong>Canais Digitais</strong> (avaliações). O painel reconhece cada uma pelo conteúdo e usa só o que precisa.
+        Nada é gravado antes da sua confirmação, e o que já existe não é duplicado.
       </p>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="flex cursor-pointer items-center gap-3 rounded-md border border-dashed p-4 text-sm hover:bg-accent">
-          <FileText className="h-6 w-6 shrink-0 text-[var(--ring)]" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="block font-medium">Documento Word (.docx)</span>
-            <span className="block truncate text-muted-foreground">{word?.name ?? "Escolher arquivo"}</span>
+      <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-md border border-dashed p-4 text-sm hover:bg-accent">
+        <FileSpreadsheet className="h-6 w-6 shrink-0 text-[var(--ring)]" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">Planilhas (.xlsx) — selecione as duas de uma vez</span>
+          <span className="block truncate text-muted-foreground">
+            {arquivos.length ? arquivos.map((f) => f.name).join("  ·  ") : "Escolher arquivos"}
           </span>
-          <input type="file" accept=".docx" className="sr-only" onChange={(e) => setWord(e.target.files?.[0] ?? null)} />
-        </label>
-        <label className="flex cursor-pointer items-center gap-3 rounded-md border border-dashed p-4 text-sm hover:bg-accent">
-          <FileSpreadsheet className="h-6 w-6 shrink-0 text-[var(--ring)]" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="block font-medium">Planilha de avaliações (.xlsx)</span>
-            <span className="block truncate text-muted-foreground">{planilha?.name ?? "Escolher arquivo"}</span>
-          </span>
-          <input type="file" accept=".xlsx,.xls" className="sr-only" onChange={(e) => setPlanilha(e.target.files?.[0] ?? null)} />
-        </label>
-      </div>
-      <button className={`${botao} mt-4`} disabled={!word || !planilha || lendo} onClick={() => void ler()}>
+        </span>
+        <input
+          type="file"
+          multiple
+          accept=".xlsx,.xls"
+          className="sr-only"
+          onChange={(e) => setArquivos(Array.from(e.target.files ?? []))}
+        />
+      </label>
+      <button className={`${botao} mt-4`} disabled={arquivos.length < 2 || lendo} onClick={() => void ler()}>
         {lendo && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />} Ler e conferir
       </button>
 
@@ -200,7 +223,7 @@ export function AtualizacaoDiaria() {
           )}
 
           <div>
-            <h4 className="text-sm font-semibold uppercase tracking-wide">Atendimentos (Word)</h4>
+            <h4 className="text-sm font-semibold uppercase tracking-wide">Atendimentos do WhatsApp (Bigdata)</h4>
             <div className="mt-2 overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -218,7 +241,7 @@ export function AtualizacaoDiaria() {
                     return (
                       <tr key={chave} className="border-b last:border-0">
                         <td className="py-2 pr-3">{fmtData(e.data)}</td>
-                        <td className="py-2 pr-3">{e.nomeWord}</td>
+                        <td className="py-2 pr-3">{e.nomeWord}{e.implicito && <span className="ml-2 text-xs text-muted-foreground">(sem registro no Bigdata: 0)</span>}</td>
                         <td className="py-2 pr-3 text-right">{fmtNum(e.quantidade)}</td>
                         <td className="py-2 pr-3 text-right">{e.atual === null ? "—" : fmtNum(e.atual)}</td>
                         <td className="py-2">
