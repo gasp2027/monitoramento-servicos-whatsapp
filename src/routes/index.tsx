@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CalendarDays, CarFront, ChevronDown, ChevronUp, GraduationCap, Headphones, School, IdCard, Leaf } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { exportarHtml } from "@/lib/wa/exportar-html";
 import * as XLSX from "xlsx";
 import { FiltrosBar, resumoFiltros } from "@/components/wa/FiltrosBar";
 import { GraficoEvolucaoDiaria, GraficoRanking, Painel } from "@/components/wa/Graficos";
@@ -211,6 +212,12 @@ export function Monitoramento() {
             className="rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-accent"
           >
             Exportar para Excel
+          </button>
+          <button
+            onClick={() => exportarHtml(`monitoramento-servicos-whatsapp-${state.filtros.dataInicio}-a-${state.filtros.dataFim}.html`, "Monitoramento das execuções")}
+            className="rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-accent"
+          >
+            Exportar em HTML
           </button>
         </div>
       </div>
