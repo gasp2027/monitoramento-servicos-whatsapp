@@ -136,6 +136,20 @@
   --sidebar-ring: #d6ae5c;
 }
 
+/* Destaque único para qualquer botão que funcione como filtro/seleção ativa */
+@layer components {
+  .filtro-ativo {
+    background-color: var(--ring);
+    color: var(--primary);
+    font-weight: 700;
+    box-shadow: 0 0 0 2px var(--primary);
+  }
+  .filtro-card-ativo {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

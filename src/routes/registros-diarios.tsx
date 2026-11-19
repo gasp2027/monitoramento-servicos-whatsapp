@@ -107,10 +107,11 @@ export function RegistrosDiarios() {
           {ATALHOS.map((a) => (
             <button
               key={a.id}
+              aria-pressed={filtros.atalho === a.id}
               onClick={() => aplicarAtalho(a.id)}
               className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
                 filtros.atalho === a.id
-                  ? "bg-primary text-primary-foreground"
+                  ? "filtro-ativo"
                   : "bg-secondary text-secondary-foreground hover:bg-accent"
               }`}
             >

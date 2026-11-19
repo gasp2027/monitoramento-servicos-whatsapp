@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BarChart3, CalendarDays, MessageCircle, Menu, MessageSquareText, MessagesSquare, Settings, Star, X } from "lucide-react";
+import { BarChart3, CalendarDays, MessageCircle, Menu, MessagesSquare, Settings, Star, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { hydrate } from "@/lib/wa/store";
 
@@ -8,7 +8,6 @@ const NAV = [
   { to: "/registros-diarios", label: "Registros Diários", icon: CalendarDays },
   { to: "/avaliacoes", label: "Avaliações", icon: Star },
   { to: "/comentarios", label: "Comentários", icon: MessagesSquare },
-  { to: "/revisao-comentarios", label: "Revisão de Comentários", icon: MessageSquareText },
   { to: "/configuracoes", label: "Configurações", icon: Settings },
 ] as const;
 

@@ -383,10 +383,11 @@ export function Avaliacoes({
           {ATALHOS.map((a) => (
             <button
               key={a.id}
+              aria-pressed={filtros.atalho === a.id}
               onClick={() => aplicarAtalho(a.id)}
               className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
                 filtros.atalho === a.id
-                  ? "bg-primary text-primary-foreground"
+                  ? "filtro-ativo"
                   : "bg-secondary text-secondary-foreground hover:bg-accent"
               }`}
             >
@@ -651,7 +652,7 @@ export function Avaliacoes({
                 key={c.nome}
                 aria-pressed={ativo}
                 onClick={() => setSentimentoFiltro(c.chave)}
-                className={`rounded-xl border p-4 text-left transition hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${c.cls} ${ativo ? `border-2 shadow-md ${c.ativoCls}` : "border"}`}
+                className={`rounded-xl border p-4 text-left transition hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${c.cls} ${ativo ? `border-2 shadow-md filtro-card-ativo ${c.ativoCls}` : "border"}`}
               >
                 <p className="text-xs font-semibold uppercase tracking-wide">{c.nome}</p>
                 <p className="mt-2 text-3xl font-bold tabular-nums">{fmtNum(c.qtd)}</p>

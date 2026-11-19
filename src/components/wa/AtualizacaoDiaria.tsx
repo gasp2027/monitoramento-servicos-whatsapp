@@ -274,8 +274,7 @@ export function AtualizacaoDiaria() {
               />
             </dl>
             <p className="mt-2 text-xs text-muted-foreground">
-              O sentimento é classificado automaticamente pelas regras do painel. Revise depois na tela “Revisão de
-              comentários”.
+              O sentimento é classificado automaticamente pelas regras do painel.
             </p>
           </div>
 

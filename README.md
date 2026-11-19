@@ -3,7 +3,7 @@
 Acompanhamento diário da utilização e da avaliação dos serviços públicos disponibilizados pelo WhatsApp.
 
 ## Como funciona
-- **Painel público** (sem senha): Monitoramento, Registros Diários, Avaliações, Comentários e Revisão.
+- **Painel público** (sem senha): Monitoramento, Registros Diários, Avaliações, e Comentários.
 - **Configurações** (e-mail autorizado + senha comum): envio dos arquivos diários (Word + planilha), com prévia e conferência de duplicidades; gestão de e-mails e da senha comum (administradores).
 - **Banco**: Supabase. Leitura pública; gravação só pela Edge Function `config-api`.
 

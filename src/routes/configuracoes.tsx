@@ -300,7 +300,7 @@ function Configuracoes() {
               role="tab"
               aria-selected={aba === id}
               onClick={() => setAba(id)}
-              className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm ${aba === id ? "bg-primary text-primary-foreground" : "border hover:bg-accent"}`}
+              className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm ${aba === id ? "filtro-ativo" : "border hover:bg-accent"}`}
             >
               <Icone className="h-4 w-4" aria-hidden="true" /> {rotulo}
             </button>

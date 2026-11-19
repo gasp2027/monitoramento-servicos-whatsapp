@@ -14,7 +14,6 @@ import { Route as AvaliacoesRouteImport } from './routes/avaliacoes'
 import { Route as ComentariosRouteImport } from './routes/comentarios'
 import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
 import { Route as RegistrosDiariosRouteImport } from './routes/registros-diarios'
-import { Route as RevisaoComentariosRouteImport } from './routes/revisao-comentarios'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -41,11 +40,6 @@ const RegistrosDiariosRoute = RegistrosDiariosRouteImport.update({
   path: '/registros-diarios',
   getParentRoute: () => rootRouteImport,
 } as any)
-const RevisaoComentariosRoute = RevisaoComentariosRouteImport.update({
-  id: '/revisao-comentarios',
-  path: '/revisao-comentarios',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -53,7 +47,6 @@ export interface FileRoutesByFullPath {
   '/comentarios': typeof ComentariosRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/registros-diarios': typeof RegistrosDiariosRoute
-  '/revisao-comentarios': typeof RevisaoComentariosRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -61,7 +54,6 @@ export interface FileRoutesByTo {
   '/comentarios': typeof ComentariosRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/registros-diarios': typeof RegistrosDiariosRoute
-  '/revisao-comentarios': typeof RevisaoComentariosRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -70,7 +62,6 @@ export interface FileRoutesById {
   '/comentarios': typeof ComentariosRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/registros-diarios': typeof RegistrosDiariosRoute
-  '/revisao-comentarios': typeof RevisaoComentariosRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -80,7 +71,6 @@ export interface FileRouteTypes {
     | '/comentarios'
     | '/configuracoes'
     | '/registros-diarios'
-    | '/revisao-comentarios'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -88,7 +78,6 @@ export interface FileRouteTypes {
     | '/comentarios'
     | '/configuracoes'
     | '/registros-diarios'
-    | '/revisao-comentarios'
   id:
     | '__root__'
     | '/'
@@ -96,7 +85,6 @@ export interface FileRouteTypes {
     | '/comentarios'
     | '/configuracoes'
     | '/registros-diarios'
-    | '/revisao-comentarios'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -105,7 +93,6 @@ export interface RootRouteChildren {
   ComentariosRoute: typeof ComentariosRoute
   ConfiguracoesRoute: typeof ConfiguracoesRoute
   RegistrosDiariosRoute: typeof RegistrosDiariosRoute
-  RevisaoComentariosRoute: typeof RevisaoComentariosRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -145,13 +132,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RegistrosDiariosRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/revisao-comentarios': {
-      id: '/revisao-comentarios'
-      path: '/revisao-comentarios'
-      fullPath: '/revisao-comentarios'
-      preLoaderRoute: typeof RevisaoComentariosRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -161,7 +141,6 @@ const rootRouteChildren: RootRouteChildren = {
   ComentariosRoute: ComentariosRoute,
   ConfiguracoesRoute: ConfiguracoesRoute,
   RegistrosDiariosRoute: RegistrosDiariosRoute,
-  RevisaoComentariosRoute: RevisaoComentariosRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
