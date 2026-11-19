@@ -1,0 +1,156 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Design system definition.
+ *
+ * The @theme inline block maps CSS custom properties to Tailwind utility
+ * classes (e.g. --color-primary -> bg-primary, text-primary).
+ *
+ * The :root and .dark blocks define the actual color values using oklch.
+ * All colors MUST use oklch format.
+ *
+ * To add a new semantic color:
+ * 1. Add the variable to :root (light value) and .dark (dark value)
+ * 2. Register it in @theme inline as --color-<name>: var(--<name>)
+ */
+
+@theme inline {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Source Serif 4", Georgia, serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sent-pos: var(--sent-pos);
+  --color-sent-pos-soft: var(--sent-pos-soft);
+  --color-sent-neu: var(--sent-neu);
+  --color-sent-neu-soft: var(--sent-neu-soft);
+  --color-sent-neg: var(--sent-neg);
+  --color-sent-neg-soft: var(--sent-neg-soft);
+  --color-service-1: var(--service-1);
+  --color-service-1-soft: var(--service-1-soft);
+  --color-service-2: var(--service-2);
+  --color-service-2-soft: var(--service-2-soft);
+  --color-service-3: var(--service-3);
+  --color-service-3-soft: var(--service-3-soft);
+  --color-service-4: var(--service-4);
+  --color-service-4-soft: var(--service-4-soft);
+  --color-service-5: var(--service-5);
+  --color-service-5-soft: var(--service-5-soft);
+  --color-service-6: var(--service-6);
+  --color-service-6-soft: var(--service-6-soft);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+:root {
+  /* Paleta institucional (Modelo Cores): tinta, papel, selo dourado, confiança, alerta */
+  --radius: 0.25rem;
+  --background: #efe9dc;
+  --foreground: #14282a;
+  --card: #f8f5ec;
+  --card-foreground: #14282a;
+  --popover: #f8f5ec;
+  --popover-foreground: #14282a;
+  --primary: #14282a;
+  --primary-foreground: #f8f5ec;
+  --secondary: #e2dac5;
+  --secondary-foreground: #14282a;
+  --muted: #e2dac5;
+  --muted-foreground: #4b5450;
+  --accent: #e2dac5;
+  --accent-foreground: #14282a;
+  --destructive: #9b4a3d;
+  --destructive-foreground: #f8f5ec;
+  --border: rgb(20 40 42 / 14%);
+  --input: rgb(20 40 42 / 22%);
+  --ring: #b3862f;
+  --chart-1: #2f6b63;
+  --chart-2: #b3862f;
+  --chart-3: #9b4a3d;
+  --chart-4: #4b6a8a;
+  --chart-5: #5c9089;
+  --sent-pos: #2f6b63;
+  --sent-pos-soft: rgb(47 107 99 / 14%);
+  --sent-neu: #8f6a1c;
+  --sent-neu-soft: rgb(179 134 47 / 18%);
+  --sent-neg: #9b4a3d;
+  --sent-neg-soft: rgb(155 74 61 / 14%);
+  --service-1: #2f6b63;
+  --service-1-soft: rgb(47 107 99 / 12%);
+  --service-2: #b3862f;
+  --service-2-soft: rgb(179 134 47 / 14%);
+  --service-3: #9b4a3d;
+  --service-3-soft: rgb(155 74 61 / 12%);
+  --service-4: #4b6a8a;
+  --service-4-soft: rgb(75 106 138 / 12%);
+  --service-5: #5c9089;
+  --service-5-soft: rgb(92 144 137 / 14%);
+  --service-6: #6e5a7e;
+  --service-6-soft: rgb(110 90 126 / 12%);
+  --sidebar: #14282a;
+  --sidebar-foreground: #efe9dc;
+  --sidebar-primary: #b3862f;
+  --sidebar-primary-foreground: #14282a;
+  --sidebar-accent: #284245;
+  --sidebar-accent-foreground: #f8f5ec;
+  --sidebar-border: rgb(239 233 220 / 16%);
+  --sidebar-ring: #d6ae5c;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+  }
+  h1,
+  h2 {
+    font-family: var(--font-serif);
+    letter-spacing: -0.01em;
+  }
+}
