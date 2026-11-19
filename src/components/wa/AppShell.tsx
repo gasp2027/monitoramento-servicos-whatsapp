@@ -1,7 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { BarChart3, CalendarDays, Menu, MessagesSquare, Settings, Star, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { hydrate } from "@/lib/wa/store";
+import { hydrate, useAppState } from "@/lib/wa/store";
 
 const NAV = [
   { to: "/", label: "Monitoramento", icon: BarChart3 },
@@ -13,6 +13,7 @@ const NAV = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [aberto, setAberto] = useState(false);
+  const { carregando } = useAppState();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   useEffect(() => {
@@ -104,7 +105,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
 
 
-        <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <main className="flex-1 p-4 sm:p-6">
+          {carregando ? (
+            <p role="status" className="py-24 text-center text-sm text-muted-foreground">
+              Carregando dados do painel…
+            </p>
+          ) : (
+            children
+          )}
+        </main>
       </div>
     </div>
   );
