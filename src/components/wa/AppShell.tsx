@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BarChart3, CalendarDays, MessageCircle, Menu, MessagesSquare, Settings, Star, X } from "lucide-react";
+import { BarChart3, CalendarDays, Menu, MessagesSquare, Settings, Star, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { hydrate } from "@/lib/wa/store";
 
@@ -40,13 +40,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <div className="flex h-full flex-col">
           <div className="flex items-center gap-3 px-5 py-5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-              <MessageCircle className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-sm font-semibold leading-tight">MONITORAMENTO WHATSAPP</p>
-              <p className="text-xs opacity-70">Serviços públicos</p>
-            </div>
+            <Link
+              to="/"
+              aria-label="Governo de Goiás – voltar à página inicial do painel"
+              title="Voltar à página inicial"
+              onClick={() => setAberto(false)}
+              className="block rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ring)]"
+            >
+              <img src="/logo-goias.png" alt="Estado de Goiás" className="h-16 w-auto" />
+            </Link>
             <button
               className="ml-auto lg:hidden"
               aria-label="Fechar menu lateral"
