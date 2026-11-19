@@ -21,3 +21,6 @@ npm run build
 
 ## Deploy
 Vercel, build `npm run build`, saída `dist`. Variáveis: `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`.
+
+## Publicação
+Produção na Vercel, conectada a este repositório (branch main).
