@@ -94,7 +94,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
             <div className="min-w-0">
               <h1 className="truncate text-base font-semibold sm:text-lg">
-                MONITORAMENTO DE SERVIÇOS WHATSAPP
+                PAINEL DE MONITORAMENTO DOS SERVIÇOS NO WHATSAPP
               </h1>
               <p className="truncate text-xs opacity-85 sm:text-sm">
                 Acompanhamento da utilização e avaliação dos serviços públicos disponibilizados
