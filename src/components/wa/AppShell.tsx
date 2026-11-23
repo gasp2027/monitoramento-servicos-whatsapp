@@ -40,7 +40,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         }`}
       >
         <div className="flex h-full flex-col">
-          <div className="flex items-center gap-3 px-5 py-5">
+          <div className="mb-3 flex items-center gap-3 bg-primary px-5 py-2 text-primary-foreground">
             <Link
               to="/"
               aria-label="Governo de Goiás – voltar à página inicial do painel"
