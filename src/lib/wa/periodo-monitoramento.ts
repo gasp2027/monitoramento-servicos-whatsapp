@@ -1,4 +1,4 @@
-import { DATA_INICIAL } from "./types";
+import { DATA_INICIAL } from "./types.ts";
 
 /** Período automático exclusivo da tela de Monitoramento. */
 export function periodoPadraoMonitoramento(ultimaData: string | null) {

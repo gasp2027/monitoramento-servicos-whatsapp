@@ -118,7 +118,9 @@ export function classificarSentimento(
   notas?: { canal?: number | null; servico?: number | null },
 ): Sentimento | "" {
   let texto = normalizar(comentario);
-  if (!texto || texto.length < 2) return "";
+  // Só o comentário realmente vazio fica sem classificação. Todo registro não vazio é comentário válido
+  // (regra do Word), mesmo com um único caractere ("K", "."): sem sinal avaliativo, fica neutro.
+  if (!texto) return "";
 
   texto = texto.replace(/\b(bom dia|boa tarde|boa noite)\b/g, " ").replace(/\s+/g, " ").trim();
   if (!texto || VAZIOS.test(texto.replace(/[.!]+$/, ""))) return "neutro";
