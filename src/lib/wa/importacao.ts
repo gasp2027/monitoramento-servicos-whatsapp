@@ -3,7 +3,7 @@
  * Regras de negócio: ver o próprio documento Word diário e AGENTS.md.
  * Funções puras (sem rede), para poderem ser testadas.
  */
-import { classificarSentimento } from "./sentimento";
+import { classificarSentimento } from "./sentimento.ts";
 
 export interface LinhaWord {
   data: string; // yyyy-mm-dd
@@ -400,10 +400,14 @@ export function montarPrevia(
       jaExistentes++;
       continue;
     }
-    const k = impressao({ ...a, servico: nome });
-    const usados = consumo.get(k) ?? 0;
-    if (usados < (existentesPorImp.get(k) ?? 0)) {
-      consumo.set(k, usados + 1);
+    // Impressão digital com o serviço pelo ID e, se o nome da planilha apontar para outro serviço, também com
+    // esse outro: linhas antigas, sem ID de resposta, foram gravadas pelo nome e seriam duplicadas pelo ID.
+    const nomesPossiveis = porNomeCan && porNomeCan !== nome ? [nome, porNomeCan] : [nome];
+    const kExistente = nomesPossiveis
+      .map((n) => impressao({ ...a, servico: n }))
+      .find((k) => (consumo.get(k) ?? 0) < (existentesPorImp.get(k) ?? 0));
+    if (kExistente) {
+      consumo.set(kExistente, (consumo.get(kExistente) ?? 0) + 1);
       jaExistentes++;
       continue;
     }

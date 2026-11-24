@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 const expect = (v: unknown) => ({ toEqual: (e: unknown) => assert.deepEqual(v, e), toBe: (e: unknown) => assert.equal(v, e) });
-import { periodoPadraoMonitoramento } from "./periodo-monitoramento";
+import { periodoPadraoMonitoramento } from "./periodo-monitoramento.ts";
 
 describe("Período padrão exclusivo do Monitoramento", () => {
   test("acumula desde 03/08/2026 até o último dia carregado", () => {
