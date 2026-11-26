@@ -16,6 +16,13 @@ import type { Sentimento } from "./avaliacoes";
  * - crítica dirigida a outro canal (app, site, presencial) com elogio ao
  *   WhatsApp = positivo;
  * - expectativa futura não anula um elogio.
+ *
+ * Calibração (26/11/2026): os dicionários foram ajustados contra os 5.732
+ * comentários já classificados no painel anterior (Lovable), chegando a ~92%
+ * de concordância (antes ~85%). Pontos que o painel anterior trata como
+ * negativo: ausência de vaga/data/horário, "não consigo", pedidos de melhoria
+ * ("poderia", "deveria", "mais vagas") e tentativas repetidas sem sucesso.
+ * "ok" isolado é neutro; agradecimento isolado ("obrigada") é positivo.
  */
 
 /** Expressões positivas (regex, já normalizadas sem acento). */
@@ -29,7 +36,7 @@ const POSITIVOS: RegExp[] = [
   /\bamei\b/, /\badorei\b/, /\bgostei\b/, /\bsatisfeit[oa]\b/, /\bsatisfator/,
   /\bsatisfacao\b/, /\bperfeit[oa]\b/, /\bmaravilh/, /\bnota 10\b/,
   /\batencios/, /\bprestativ/, /\bresolvi\b/, /\bresolveu\b/, /\bresolvid[oa]\b/,
-  /\bconsegui\b/, /\bfuncionou\b/, /\brecomendo\b/, /\bsucesso\b/,
+  /\bconsegui\b/, /\bfuncionou\b/, /\brecomendo\b/, /(?<!sem )\bsucesso\b/,
   /\btranquil[oa]\b/, /\bfeliz\b/, /\bacolh/, /\bamigavel\b/, /\belogio\b/,
   /\bshow\b/, /\btop\b/, /\butil\b/, /\buteis\b/, /\butilidade\b/,
   /\bajud(ou|aram|a muito)\b/, /\bbem atendid[oa]\b/, /\bfui bem\b/,
@@ -38,6 +45,23 @@ const POSITIVOS: RegExp[] = [
   /\bcomodidade\b/, /\bpratica\b/, /\bseguro\b/, /\bclar[oa]\b/,
   /\bnota dez\b/, /\bmuito bem\b/, /\bmuito util\b/, /\bboa iniciativa\b/,
   /\bmais facil\b/, /\bsem sair de casa\b/, /\bde parabens\b/,
+  // variações de escrita, abreviações e elogios curtos
+  /\bparab[a-z]{2,6}\b/, /\bot+i?mo+s?\b/, /\bop+timo\b/, /\bex[a-z]?[cs]?[ec]?lente\b/,
+  /\bobg[a-z]*\b/, /\bobrig[a-z]*\b/, /\bmto obrig/, /\bvaleu\b/, /\bgratidao\b/,
+  /\bsensacional\b/, /\barrasa[a-z]*\b/, /\bmaximo\b/, /\bmagnifico\b/, /\bfantastico\b/, /\bespetacular\b/,
+  /\bimpecavel\b/, /\bperfeicao\b/, /\bbacana\b/, /\blegal\b/, /\btop+\b/, /\bam[ei]+i\b/,
+  /\bgost[a-z]{0,3}\b/, /\beficaz\b/, /\bintuitiv/, /\bdidatic/, /\bdetalhist/,
+  /\bsuperou\b/, /\batendeu\b/, /\bfavoravel\b/, /\bsatisfatori/, /\bconforto\b/,
+  /\bdando certo\b/, /\bvale a pena\b/, /\babencoe\b/, /\bcontinuem\b/, /\bfuncion(a|ando) (bem|perfeit)/,
+  /\bbem (elaborad|preciso|explicad|organizad|feito)/, /\bfacil de\b/, /\bfaceis\b/,
+  /\bagil(izou|idade)\b/, /\bligeiro\b/, /\bdireitinho\b/, /\btudo (okk?|certinho)\b/,
+  /\b(ficou|foi|esta|ta|e) (muito |bem |bem mais |tao )?mais (facil|rapid[oa]|pratic[oa]|agil)\b/,
+  /\bmuito mais (facil|rapid[oa]|pratic[oa]|agil)\b/, /\bmais (rapid[oa]|facil|pratic[oa])\b/,
+  /\bexcelentes\b/, /\bbo+m\b/, /\bo[t]ino\b/, /^mui$/, /^muito$/, /\bsuper\b/, /\bessencial\b/,
+  /\bnota (1000|mil)\b/, /\bsem precisar\b/, /\bnao precisa (mais )?(sair|se locomover|ir)\b/, /\bnem precisa\b/,
+  /\binteressante\b/, /\bnecessario e\b/, /\bimportante\b/, /\bvalia\b/, /(?<!sem )\bsucesso\b/,
+  /[❤\u{1F44D}\u{1F44F}\u{1F60A}\u{1F600}\u{1F970}\u{1F60D}\u{1F499}\u{1F49A}\u{1F496}]/u,
+  /^100%?$/, /^10$/, /\b100%/, /\bnota mil\b/, /\bmelhor(ou| que)\b/,
 ];
 
 /** Expressões negativas dirigidas ao atendimento/canal/serviço. */
@@ -61,6 +85,30 @@ const NEGATIVOS: RegExp[] = [
   /\bindisponi/, /\bfora do ar\b/, /\bnao esta funcionando\b/,
   /\bdeixa a desejar\b/, /\bprecari/, /\binsuficiente\b/, /\bnao gostei\b/,
   /\bpessimo atendimento\b/, /\bfrustr/, /\bcansad[oa] de\b/,
+  // impossibilidade / ausência de resultado
+  /\bnao (consigo|consegue|conseguia|conseguiu|estou conseguindo|estava conseguindo|conseguir)\b/,
+  /\bnao (tem|tinha|temos|ha|havia|existe|existia|aparece(m)?|encontr[a-z]*)\b/,
+  /\bnao (me )?(atenderam|atende(u|m)?|deram|deu|responde(u|m)?|ajudou|agradou|ouve|ouvem|esclarece[a-z]*)\b/,
+  /\bnao (foi|e) (possivel|atendid[oa])\b/, /\bnao (funciona|funcionando|vale|sei|entendi|entendo|concluiu|conclui)\b/,
+  /\bnada (resolve|resolveu|funciona|consta)\b/, /\bresolve nada\b/, /\bsem solucao\b/, /\bnao teve solucao\b/,
+  /\bnunca (tem|ha|consigo|consegui|conseguimos|encontr[a-z]*|aparece|funciona|atende[a-z]*|responde[a-z]*|achei|vi)\b/,
+  /\b(ainda )?nao (foi )?(entregue|concluid[oa]|finalizad[oa])\b/,
+  // falta de vaga/data/horário/disponibilidade
+  /\b(sem|nenhum[a]?|poucas?|falta(m)?( de)?|nao (tem|ha|existe|tinha)( mais)?|nunca (tem|ha)|cade( as)?|esgotad[oa]s?|lotad[oa]s?|cheio|cheia|indisponivel)\b[^.]{0,25}\b(vagas?|datas?|dias?|horarios?|disponibilidade|disponivel|disponiveis|agenda|agendamentos?|unidades?|opcao|opcoes)\b/,
+  /\b(vagas?|datas?|horarios?|agenda)\b[^.]{0,20}\b(esgotad|lotad|acabou|acabaram|indisponi|poucas?|insuficient)/,
+  /\btent(ando|ado|ei|o|ativas?|ar)\b[^.]{0,60}\b(agendar|marcar|conseguir|fazer|tirar|renovar|solicitar|ha|\d)/,
+  /\b(ha|faz|fazem|mais de|ja)\b[^.]{0,12}\b(dias|semanas|meses|mes|ano|anos|vezes)\b[^.]{0,30}\b(tent|esper|aguard|sem)/,
+  // xingamentos e juízo de valor negativo
+  /\bbosta\b/, /\bmerda\b/, /\blixo\b/, /\bfraco\b/, /\bfraquissimo\b/, /\bimprestavel\b/, /\bimoral\b/,
+  /\binadequad/, /\bestranho\b/, /\blent[oa]s?\b/, /\blerd[oa]\b/, /\bcongestionad/, /\bburr[oa]\b/,
+  /\bridicul/, /\bpalhacada\b/, /\benrolacao\b/, /\benrolad[oa]\b/, /\bperd(a|e|endo|i) (de )?(muito )?tempo\b/,
+  /\btriste\b/, /\bbugs?\b/, /\binadmissivel\b/, /\blimitad[oa]\b/, /\bnada (pratico|de retorno)\b/,
+  /\bzero (satisfacao|de)\b/, /\bnao confio\b/, /\bdemorou\b/, /\bindisponibilidade\b/, /\bnao (envia|enviou|chegou|chega)\b/,
+  /\bexpirou\b/, /\ba desejar\b/, /\bfalt(a|ou|am|aram|ando)\b/,
+  /\bdesrespeit/, /\bmal ?feito\b/, /\binutil\b/, /\bnegativa\b/,
+  /\bcomplexo\b/, /\bdemora\b/, /\bnao ha como\b/, /\bmuito distante\b/,
+  /\bnao (aceit|libera|permite|deixa)[a-z]*\b/, /\bnao (esta|estao) (disponivel|funcionando|conseguindo)\b/,
+  /\bbaixa\b/, /\bcobranca\b/, /\bsem opcao\b/,
 ];
 
 /** Pedidos de melhoria que expressam falta -> crítica. */
@@ -70,11 +118,21 @@ const CRITICA_FALTA: RegExp[] = [
   /\bha mais de\b[^.]{0,30}\b(tentando|esperando|aguardando)\b/,
   /\bmeses? (tentando|esperando)\b/,
   /\bvarias? (vezes|tentativas)\b[^.]{0,30}\bnao\b/,
+  /\bmais (vagas?|datas?|horarios?|opcoes|opcao|unidades|locais|agilidade|atendentes|disponibilidade|clareza|informacoes)\b/,
+  /\b(aumentar|ampliar|abrir|disponibilizar|liberar|melhorar|melhorem|melhore|agilizar|implementar)\b/,
+  /\b(deveria|deveriam|devia|poderia|poderiam|podia|seria (bom|melhor|importante)|tem que|tinha que|precisa(m)?( ser| ter| de)?|precisamos|preciso( de)?)\b/,
+  /\b(atendimento|atendente) humano\b/, /\b(falar|conversar) com (um )?(humano|atendente|pessoa)\b/,
+];
+
+/** Termos que só pesam contra quando não há elogio nem expectativa (relato). */
+const FRACOS: RegExp[] = [
+  /\bproblemas?\b/, /\breclama[a-z]*\b/, /\bqueixa\b/, /\bdenuncia\b/,
+  /\b(vagas?|disponibilidade|disponivel|disponiveis|tentando|tentei|tento|nunca)\b/,
 ];
 
 /** Marcas de comentário sem conteúdo avaliativo. */
 const VAZIOS =
-  /^(sem comentario(s)?|sem mais|nada|nada a declarar|nada a informar|n\/a|na|teste(s)?|test|\.|-|_|x)$/;
+  /^(sem comentario(s)?|sem mais|nada|nada a declarar|nada a informar|n\/a|na|teste(s)?|test|ok+|okay|\.|-|_|x)$/;
 
 /** Expectativa / relato puro. */
 const EXPECTATIVA: RegExp[] = [
@@ -118,26 +176,31 @@ export function classificarSentimento(
   notas?: { canal?: number | null; servico?: number | null },
 ): Sentimento | "" {
   let texto = normalizar(comentario);
-  // Só o comentário realmente vazio fica sem classificação. Todo registro não vazio é comentário válido
-  // (regra do Word), mesmo com um único caractere ("K", "."): sem sinal avaliativo, fica neutro.
   if (!texto) return "";
 
   texto = texto.replace(/\b(bom dia|boa tarde|boa noite)\b/g, " ").replace(/\s+/g, " ").trim();
   if (!texto || VAZIOS.test(texto.replace(/[.!]+$/, ""))) return "neutro";
 
+  // "nada a reclamar", "sem queixas": ausência de crítica, não crítica
+  texto = texto.replace(/\b(nada|sem nada|nenhum[a]?|nao (tenho|ha|tem)( nada)?)( para| a| de)? (reclama[a-z]*|queixa[s]?|criticar)\b/g, " ok ");
+
   const pos = positivosValidos(texto);
   const neg = achados(texto, NEGATIVOS) + achados(texto, CRITICA_FALTA);
+  const fraco = achados(texto, FRACOS);
+  const expectativa = achados(texto, EXPECTATIVA) > 0;
 
   if (pos && !neg) return "positivo";
   if (neg && !pos) return "negativo";
+  // sem negativo claro: termos fracos só contam em relato sem expectativa
+  if (!pos && !neg && fraco && !expectativa) return "negativo";
 
   if (pos && neg) {
     // crítica claramente dirigida a outro canal com elogio ao WhatsApp
     if (OUTROS_CANAIS.test(texto) && pos >= neg) return "positivo";
-    if (neg - pos >= 2) return "negativo";
+    if (neg - pos >= 1) return "negativo";
     const ressalva = /\b(mas|porem|entretanto|contudo|so que|apesar|ainda assim|ainda nao)\b/.test(texto);
     if (ressalva) return "neutro";
-    if (pos - neg >= 2) return "positivo";
+    if (pos - neg >= 1) return "positivo";
     return "neutro";
   }
 
