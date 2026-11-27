@@ -11,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { corServico, fmtNum, fmtPct } from "@/lib/wa/calc";
+import { SEP_QTD_PCT, corServico, fmtNum, fmtPct, fmtQtdPct } from "@/lib/wa/calc";
 import type { Derived } from "@/lib/wa/calc";
 
 export function Painel({
@@ -95,7 +95,7 @@ export function GraficoComposicao({ d }: { d: Derived }) {
               const num = Number(v);
               const total = Number((item.payload as Record<string, number>)["__total"] ?? 0);
               const pct = total ? (num / total) * 100 : 0;
-              return [`${fmtNum(num)} (${fmtPct(pct)} do dia)`, n];
+              return [`${fmtNum(num)}${SEP_QTD_PCT}(${fmtPct(pct)} do dia)`, n];
             }}
           />
           <Legend />
@@ -177,7 +177,7 @@ export function GraficoRanking({ d }: { d: Derived }) {
           <YAxis type="category" dataKey="nome" width={150} tick={eixo} />
           <Tooltip
             formatter={(v, _n, item) => [
-              `${fmtNum(Number(v))} (${fmtPct(Number((item.payload as { participacao: number }).participacao))})`,
+              fmtQtdPct(Number(v), Number((item.payload as { participacao: number }).participacao)),
               "Execuções",
             ]}
           />

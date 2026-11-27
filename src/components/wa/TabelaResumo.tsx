@@ -1,14 +1,8 @@
 import { Fragment, useMemo, useState } from "react";
 import { Painel } from "@/components/wa/Graficos";
-import { fmtData, fmtNum } from "@/lib/wa/calc";
+import { SEP_QTD_PCT, fmtData, fmtNum } from "@/lib/wa/calc";
 import { comentarioValidoParaAnalise, type Avaliacao } from "@/lib/wa/avaliacoes";
-import {
-  agruparPorDia,
-  agruparPorServico,
-  resumir,
-  type Resumo,
-  type ServicoLinha,
-} from "@/lib/wa/agrupamento";
+import { agruparPorServico, resumir, type Resumo, type ServicoLinha } from "@/lib/wa/agrupamento";
 import type { Servico } from "@/lib/wa/types";
 
 export interface Foco {
@@ -16,16 +10,18 @@ export interface Foco {
   servico: string | null;
 }
 
-type Agrupar = "dia" | "servico";
-
 const dec = (n: number | null, d = 2) =>
-  n === null ? "–" : n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  n === null
+    ? "–"
+    : n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 
 const pct = (parte: number, total: number) =>
-  total ? `${((parte / total) * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : "–";
+  total
+    ? `${((parte / total) * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`
+    : "–";
 
 /**
- * Tabela por dia e serviço (padrão) ou por serviço e dia. Na variante "notas" mostra quantidade e médias
+ * Tabela por serviço, com os dias de cada um. Na variante "notas" mostra quantidade e médias
  * das avaliações; na variante "comentarios", a quantidade de comentários e o sentimento.
  */
 export function TabelaResumo({
@@ -49,7 +45,6 @@ export function TabelaResumo({
   foco?: Foco | null;
   onFoco?: (f: Foco | null) => void;
 }) {
-  const [agrupar, setAgrupar] = useState<Agrupar>("dia");
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
 
   const linhasServico: ServicoLinha[] = useMemo(
@@ -64,10 +59,6 @@ export function TabelaResumo({
   );
   const somente = servicoFiltro === "todos" ? undefined : servicoFiltro;
 
-  const porDia = useMemo(
-    () => agruparPorDia(lista, linhasServico, dias, comentarioValidoParaAnalise, somente),
-    [lista, linhasServico, dias, somente],
-  );
   const porServico = useMemo(
     () => agruparPorServico(lista, linhasServico, comentarioValidoParaAnalise, dataFim, somente),
     [lista, linhasServico, dataFim, somente],
@@ -84,16 +75,14 @@ export function TabelaResumo({
 
   const celulas = (r: Resumo | null) => {
     if (variante === "notas") {
-      return r === null
-        ? ["–", "–", "–"]
-        : [fmtNum(r.n), dec(r.notaCanal), dec(r.notaServico)];
+      return r === null ? ["–", "–", "–"] : [fmtNum(r.n), dec(r.notaCanal), dec(r.notaServico)];
     }
     if (r === null || r.comentarios === 0) return [r === null ? "–" : "0", "–", "–", "–"];
     return [
       fmtNum(r.comentarios),
-      `${fmtNum(r.positivos)} · ${pct(r.positivos, r.classificados)}`,
-      `${fmtNum(r.neutros)} · ${pct(r.neutros, r.classificados)}`,
-      `${fmtNum(r.negativos)} · ${pct(r.negativos, r.classificados)}`,
+      `${fmtNum(r.positivos)}${SEP_QTD_PCT}(${pct(r.positivos, r.classificados)})`,
+      `${fmtNum(r.neutros)}${SEP_QTD_PCT}(${pct(r.neutros, r.classificados)})`,
+      `${fmtNum(r.negativos)}${SEP_QTD_PCT}(${pct(r.negativos, r.classificados)})`,
     ];
   };
 
@@ -125,39 +114,21 @@ export function TabelaResumo({
     </>
   );
 
-  const botao = (id: Agrupar, texto: string) => (
-    <button
-      type="button"
-      aria-pressed={agrupar === id}
-      onClick={() => setAgrupar(id)}
-      className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
-        agrupar === id ? "filtro-ativo" : "bg-secondary text-secondary-foreground hover:bg-accent"
-      }`}
-    >
-      {texto}
-    </button>
-  );
-
-  const titulo = variante === "notas" ? "Avaliações por período e serviço" : "Comentários por período e serviço";
+  const titulo =
+    variante === "notas" ? "Avaliações por período e serviço" : "Comentários por período e serviço";
   const descricao =
     variante === "notas"
       ? "Quantidade de avaliações e nota média do canal e da execução do serviço. Serviço sem avaliação aparece com “–”."
-      : "Quantidade de comentários e sentimento por dia e serviço. Clique numa linha para filtrar a lista abaixo.";
+      : "Quantidade de comentários e sentimento por serviço. Clique numa linha para filtrar a lista abaixo.";
 
   return (
     <Painel titulo={titulo} descricao={descricao}>
-      <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
-        <span className="text-xs text-muted-foreground">Agrupar por</span>
-        {botao("dia", "Dia")}
-        {botao("servico", "Serviço")}
-      </div>
-
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs uppercase text-muted-foreground">
-              <th className="py-2 pr-3">{agrupar === "dia" ? "Data" : "Serviço"}</th>
-              <th className="py-2 pr-3">{agrupar === "dia" ? "Serviço" : "Data"}</th>
+              <th className="py-2 pr-3">Serviço</th>
+              <th className="py-2 pr-3">Data</th>
               {colunas.map((c) => (
                 <th key={c} className="py-2 pr-3 text-right">
                   {c}
@@ -166,43 +137,35 @@ export function TabelaResumo({
             </tr>
           </thead>
           <tbody>
-            {agrupar === "dia" &&
-              porDia.map((g) => (
-                <Fragment key={g.data}>
-                  {g.linhas.map((l, i) => {
-                    const f = { data: g.data, servico: l.servico };
-                    const p = props(f, l.resumo);
-                    return (
-                      <tr key={l.servico} {...p} className={`border-b border-border/60 ${p.className} ${marca(f)}`}>
-                        <td className="py-2 pr-3 whitespace-nowrap">{i === 0 ? fmtData(g.data) : ""}</td>
-                        <td className="py-2 pr-3">{rotulo(l.servico)}</td>
-                        <Num r={l.resumo} />
-                      </tr>
-                    );
-                  })}
-                  {(() => {
-                    const f = { data: g.data, servico: null };
-                    const p = props(f, g.total);
-                    return (
-                      <tr {...p} className={`border-b-2 border-border bg-secondary/50 font-semibold ${p.className} ${marca(f)}`}>
-                        <td className="py-2 pr-3 whitespace-nowrap">{fmtData(g.data)}</td>
-                        <td className="py-2 pr-3 text-xs uppercase tracking-wide">Total do dia</td>
-                        <Num r={g.total} />
-                      </tr>
-                    );
-                  })()}
-                </Fragment>
-              ))}
-
-            {agrupar === "servico" &&
-              porServico.map((g) => {
-                const aberto = abertos[g.servico] ?? dias.length <= 14;
-                const f = { data: null, servico: g.servico };
-                const p = props(f, g.total);
+            {porServico.map((g) => {
+              // Serviço com um único dia no período: o total e o dia seriam iguais, então vira uma linha só
+              if (g.dias.length === 1) {
+                const d = g.dias[0]!;
+                const fd = { data: d.data, servico: g.servico };
+                const pd = props(fd, d.resumo);
                 return (
-                  <Fragment key={g.servico}>
-                    <tr {...p} className={`border-b border-border bg-secondary/50 font-semibold ${p.className} ${marca(f)}`}>
-                      <td className="py-2 pr-3">
+                  <tr
+                    key={g.servico}
+                    {...pd}
+                    className={`border-b border-border/60 ${pd.className} ${marca(fd)}`}
+                  >
+                    <td className="py-2 pr-3 font-semibold">{rotulo(g.servico)}</td>
+                    <td className="py-2 pr-3 whitespace-nowrap">{fmtData(d.data)}</td>
+                    <Num r={d.resumo} />
+                  </tr>
+                );
+              }
+              const aberto = abertos[g.servico] ?? dias.length <= 14;
+              const f = { data: null, servico: g.servico };
+              const p = props(f, g.total);
+              return (
+                <Fragment key={g.servico}>
+                  <tr
+                    {...p}
+                    className={`border-b border-border bg-secondary/50 font-semibold ${p.className} ${marca(f)}`}
+                  >
+                    <td className="py-2 pr-3">
+                      {g.dias.length > 0 && (
                         <button
                           type="button"
                           className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded border border-border text-xs print:hidden"
@@ -215,30 +178,35 @@ export function TabelaResumo({
                         >
                           {aberto ? "−" : "+"}
                         </button>
-                        {rotulo(g.servico)}
-                      </td>
-                      <td className="py-2 pr-3 text-xs uppercase tracking-wide">
-                        {g.total.n ? "Total do serviço" : "Sem avaliações no período"}
-                      </td>
-                      <Num r={g.total.n ? g.total : null} />
-                    </tr>
-                    {aberto &&
-                      g.dias.map((d) => {
-                        const fd = { data: d.data, servico: g.servico };
-                        const pd = props(fd, d.resumo);
-                        return (
-                          <tr key={d.data} {...pd} className={`border-b border-border/60 ${pd.className} ${marca(fd)}`}>
-                            <td className="py-2 pr-3" />
-                            <td className="py-2 pr-3 whitespace-nowrap">{fmtData(d.data)}</td>
-                            <Num r={d.resumo} />
-                          </tr>
-                        );
-                      })}
-                  </Fragment>
-                );
-              })}
+                      )}
+                      {rotulo(g.servico)}
+                    </td>
+                    <td className="py-2 pr-3 text-xs uppercase tracking-wide">
+                      {g.total.n ? "Total do serviço" : "Sem avaliações no período"}
+                    </td>
+                    <Num r={g.total.n ? g.total : null} />
+                  </tr>
+                  {aberto &&
+                    g.dias.map((d) => {
+                      const fd = { data: d.data, servico: g.servico };
+                      const pd = props(fd, d.resumo);
+                      return (
+                        <tr
+                          key={d.data}
+                          {...pd}
+                          className={`border-b border-border/60 ${pd.className} ${marca(fd)}`}
+                        >
+                          <td className="py-2 pr-3" />
+                          <td className="py-2 pr-3 whitespace-nowrap">{fmtData(d.data)}</td>
+                          <Num r={d.resumo} />
+                        </tr>
+                      );
+                    })}
+                </Fragment>
+              );
+            })}
 
-            {(agrupar === "dia" ? porDia.length === 0 : porServico.length === 0) && (
+            {porServico.length === 0 && (
               <tr>
                 <td colSpan={2 + nCol} className="py-6 text-center text-muted-foreground">
                   Nenhum registro encontrado para os filtros selecionados.

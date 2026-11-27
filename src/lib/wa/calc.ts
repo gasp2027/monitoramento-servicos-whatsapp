@@ -23,6 +23,11 @@ export const fmtNum = (n: number) => n.toLocaleString("pt-BR");
 export const fmtPct = (n: number) =>
   `${n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 
+/** Dois espaços inseparáveis (o HTML juntaria espaços comuns) entre a quantidade e o percentual. */
+export const SEP_QTD_PCT = "  ";
+/** Padrão de exibição de quantidade com percentual: "2.283  (67,4%)". */
+export const fmtQtdPct = (qtd: number, pct: number) => `${fmtNum(qtd)}${SEP_QTD_PCT}(${fmtPct(pct)})`;
+
 export function addDays(iso: string, days: number) {
   const dt = new Date(`${iso}T12:00:00`);
   dt.setDate(dt.getDate() + days);

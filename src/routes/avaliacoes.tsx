@@ -19,7 +19,7 @@ import { exportarHtml } from "@/lib/wa/exportar-html";
 import { Painel } from "@/components/wa/Graficos";
 import { TabelaResumo, type Foco } from "@/components/wa/TabelaResumo";
 import { FAIXAS, naFaixa, periodoAnterior, resumir, type FaixaNota } from "@/lib/wa/agrupamento";
-import { CORES, addDays, fmtData, fmtDataCurta, fmtNum, fmtPct } from "@/lib/wa/calc";
+import { CORES, addDays, fmtData, fmtDataCurta, fmtNum, fmtPct, fmtQtdPct } from "@/lib/wa/calc";
 import {
   CRITERIOS_CANAL,
   CRITERIOS_SERVICO,
@@ -263,7 +263,7 @@ export function Avaliacoes({
       nome: ROTULO_SENT[s]!,
       qtd,
       pct,
-      rotulo: `${fmtNum(qtd)} | ${num(pct, 1)}%`,
+      rotulo: fmtQtdPct(qtd, pct),
     };
   });
 
@@ -604,6 +604,12 @@ export function Avaliacoes({
         titulo="Evolução diária das avaliações"
         descricao="Dias sem avaliação não recebem nota média; a ausência é exibida como “–”."
       >
+        {serie.length < 2 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            O período selecionado tem um dia só. O gráfico de evolução aparece a partir de dois dias; os números do dia
+            estão nos indicadores e na tabela abaixo.
+          </p>
+        ) : (
         <ResponsiveContainer width="100%" height={300}>
           <LineChart data={serie}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
@@ -622,7 +628,7 @@ export function Avaliacoes({
             <Line yAxisId="n" type="monotone" dataKey="servico" name="Nota média do serviço" stroke={CORES[3]} strokeWidth={2} dot={{ r: 3 }} connectNulls={false} />
           </LineChart>
         </ResponsiveContainer>
-
+        )}
       </Painel>
 
       <TabelaResumo
@@ -845,7 +851,7 @@ function BlocoCriterios({
           <YAxis type="category" dataKey="nome" width={130} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
           <Tooltip
             formatter={(v, _n, p) => [
-              `${fmtNum(Number(v))} (${fmtPct(Number(p.payload.pct))})`,
+              fmtQtdPct(Number(v), Number(p.payload.pct)),
               "Marcações",
             ]}
           />
@@ -857,7 +863,7 @@ function BlocoCriterios({
           <li key={i.nome} className="flex justify-between gap-2">
             <span>{i.nome}</span>
             <span className="tabular-nums">
-              {fmtNum(i.qtd)} • {fmtPct(i.pct)}
+              {fmtQtdPct(i.qtd, i.pct)}
             </span>
           </li>
         ))}
