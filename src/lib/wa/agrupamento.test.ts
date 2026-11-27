@@ -1,6 +1,15 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { agruparPorDia, agruparPorServico, naFaixa, periodoAnterior, resumir } from "./agrupamento.ts";
+import {
+  agruparPorDia,
+  agruparPorServico,
+  atendimentosPorServicoDia,
+  naFaixa,
+  periodoAnterior,
+  resumir,
+  somarAtendimentos,
+  taxaAvaliacao,
+} from "./agrupamento.ts";
 import type { ServicoLinha } from "./agrupamento.ts";
 import type { Avaliacao } from "./avaliacoes.ts";
 
@@ -102,6 +111,34 @@ describe("agruparPorServico", () => {
   test("serviço que ainda não tinha começado no fim do período não aparece", () => {
     const g2 = agruparPorServico([av({ data: "2026-11-10" })], servicos, valido, "2026-11-10");
     assert.deepEqual(g2.map((x) => x.servico), ["CIN", "Matrícula"]);
+  });
+});
+
+describe("atendimentos e taxa de avaliação", () => {
+  const registros = [
+    { data: "2026-11-26", servicoId: "s1", quantidade: 1000, situacao: "ativo" },
+    { data: "2026-11-26", servicoId: "s2", quantidade: 200, situacao: "ativo" },
+    { data: "2026-11-25", servicoId: "s1", quantidade: 500, situacao: "ativo" },
+    { data: "2026-11-25", servicoId: "s1", quantidade: 999, situacao: "cancelado" },
+    { data: "2026-11-25", servicoId: "fora", quantidade: 7, situacao: "ativo" },
+  ];
+  const mapa = atendimentosPorServicoDia(registros, [
+    { id: "s1", nome: "CIN" },
+    { id: "s2", nome: "Matrícula" },
+  ]);
+  test("agrupa por serviço e dia, ignorando cancelados e serviços desconhecidos", () => {
+    assert.equal(mapa.get("CIN")!.get("2026-11-25"), 500);
+    assert.equal(mapa.get("CIN")!.get("2026-11-26"), 1000);
+    assert.equal(mapa.size, 2);
+  });
+  test("soma por período e por serviço", () => {
+    assert.equal(somarAtendimentos(mapa, "2026-11-25", "2026-11-26"), 1700);
+    assert.equal(somarAtendimentos(mapa, "2026-11-26", "2026-11-26", "CIN"), 1000);
+    assert.equal(somarAtendimentos(mapa, "2026-11-20", "2026-11-24"), 0);
+  });
+  test("taxa: avaliações sobre atendimentos; sem atendimentos não há taxa", () => {
+    assert.equal(taxaAvaliacao(50, 1000), 5);
+    assert.equal(taxaAvaliacao(3, 0), null);
   });
 });
 

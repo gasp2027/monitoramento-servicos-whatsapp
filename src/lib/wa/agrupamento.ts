@@ -138,6 +138,44 @@ export function agruparPorServico(
     });
 }
 
+/** Atendimentos (execuções) por serviço e dia: nome completo do serviço -> data -> quantidade. Ignora registros cancelados. */
+export function atendimentosPorServicoDia(
+  registros: { data: string; servicoId: string; quantidade: number; situacao: string }[],
+  servicos: { id: string; nome: string }[],
+): Map<string, Map<string, number>> {
+  const nome = new Map(servicos.map((s) => [s.id, s.nome]));
+  const out = new Map<string, Map<string, number>>();
+  for (const r of registros) {
+    if (r.situacao !== "ativo") continue;
+    const n = nome.get(r.servicoId);
+    if (!n) continue;
+    const dias = out.get(n) ?? new Map<string, number>();
+    dias.set(r.data, (dias.get(r.data) ?? 0) + r.quantidade);
+    out.set(n, dias);
+  }
+  return out;
+}
+
+/** Soma dos atendimentos entre duas datas (inclusive), de um serviço ou de todos. */
+export function somarAtendimentos(
+  mapa: Map<string, Map<string, number>>,
+  inicio: string,
+  fim: string,
+  servico?: string,
+): number {
+  let total = 0;
+  for (const [nome, dias] of mapa) {
+    if (servico && nome !== servico) continue;
+    for (const [data, qtd] of dias) if (data >= inicio && data <= fim) total += qtd;
+  }
+  return total;
+}
+
+/** Avaliações como % dos atendimentos; nulo quando não há atendimentos para comparar. */
+export function taxaAvaliacao(avaliacoes: number, atendimentos: number): number | null {
+  return atendimentos > 0 ? (avaliacoes / atendimentos) * 100 : null;
+}
+
 const UM_DIA = 86_400_000;
 const paraMs = (iso: string) => {
   const [a, m, d] = iso.split("-").map(Number);
