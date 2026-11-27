@@ -158,6 +158,9 @@ export function Monitoramento() {
     d.datasComRegistro.reduce((acc, data) => acc + (d.quantidade(data, s.id) ?? 0), 0),
   );
 
+  // Com um único dia no filtro, a média diária seria igual ao total: a coluna e o indicador saem
+  const umDia = state.filtros.dataInicio === state.filtros.dataFim;
+
   function exportarExcel() {
     const wb = XLSX.utils.book_new();
 
@@ -174,17 +177,17 @@ export function Monitoramento() {
       "Detalhamento diário",
     );
 
-    const cab2 = ["Serviço", "Total no período", "Média diária", "Participação (%)"];
+    const cab2 = ["Serviço", "Total no período", ...(umDia ? [] : ["Média diária"]), "Participação (%)"];
     const linhas2 = d.porServico.map((p) => [
       p.servico.nome,
       p.total,
-      Number(p.media.toFixed(2)),
+      ...(umDia ? [] : [Number(p.media.toFixed(2))]),
       Number(p.participacao.toFixed(1)),
     ]);
     linhas2.push([
       "TOTAL GERAL",
       d.totalPeriodo,
-      Number(d.mediaDiaria.toFixed(2)),
+      ...(umDia ? [] : [Number(d.mediaDiaria.toFixed(2))]),
       d.totalPeriodo ? 100 : 0,
     ]);
     XLSX.utils.book_append_sheet(
@@ -227,9 +230,11 @@ export function Monitoramento() {
         <p className="mt-1 text-xs text-muted-foreground">
           Emitido em {emitidoEm}.
         </p>
-        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
+        <dl className={`mt-4 grid gap-3 text-sm sm:grid-cols-2 ${umDia ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}>
           <div><dt className="text-xs text-muted-foreground">Total de execuções no período</dt><dd className="text-xl font-semibold tabular-nums">{fmtNum(d.totalPeriodo)}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Média diária</dt><dd className="text-xl font-semibold tabular-nums">{num(d.mediaDiaria, 2)}</dd></div>
+          {!umDia && (
+            <div><dt className="text-xs text-muted-foreground">Média diária</dt><dd className="text-xl font-semibold tabular-nums">{num(d.mediaDiaria, 2)}</dd></div>
+          )}
           <div><dt className="text-xs text-muted-foreground">Dias com registro</dt><dd className="text-xl font-semibold tabular-nums">{fmtNum(d.datasComRegistro.length)}</dd></div>
           <div><dt className="text-xs text-muted-foreground">Primeiro dia do período</dt><dd className="text-xl font-semibold">{fmtData(state.filtros.dataInicio)}</dd></div>
           <div><dt className="text-xs text-muted-foreground">Último dia com registro</dt><dd className="text-xl font-semibold">{d.datasComRegistro.length ? fmtData(d.datasComRegistro[d.datasComRegistro.length - 1]!) : "—"}</dd></div>
@@ -247,7 +252,7 @@ export function Monitoramento() {
               <tr className="border-b border-border text-left text-xs uppercase text-muted-foreground">
                 <th className="py-2 pr-4">Serviço</th>
                 <th className="py-2 pr-4 text-right">Total no período</th>
-                <th className="py-2 pr-4 text-right">Média diária</th>
+                {!umDia && <th className="py-2 pr-4 text-right">Média diária</th>}
                 <th className="py-2 pr-4 text-right">Participação</th>
               </tr>
             </thead>
@@ -256,14 +261,14 @@ export function Monitoramento() {
                 <tr key={p.servico.id} className="border-b border-border/60">
                   <td className="py-2.5 pr-4">{p.servico.nome}</td>
                   <td className="py-2.5 pr-4 text-right tabular-nums">{fmtNum(p.total)}</td>
-                  <td className="py-2.5 pr-4 text-right tabular-nums">{num(p.media, 2)}</td>
+                  {!umDia && <td className="py-2.5 pr-4 text-right tabular-nums">{num(p.media, 2)}</td>}
                   <td className="py-2.5 pr-4 text-right tabular-nums">{fmtPct(p.participacao)}</td>
                 </tr>
               ))}
               <tr className="border-t-2 border-border bg-secondary font-semibold">
                 <td className="py-2.5 pr-4">TOTAL GERAL</td>
                 <td className="py-2.5 pr-4 text-right tabular-nums">{fmtNum(d.totalPeriodo)}</td>
-                <td className="py-2.5 pr-4 text-right tabular-nums">{num(d.mediaDiaria, 2)}</td>
+                {!umDia && <td className="py-2.5 pr-4 text-right tabular-nums">{num(d.mediaDiaria, 2)}</td>}
                 <td className="py-2.5 pr-4 text-right tabular-nums">
                   {d.totalPeriodo ? fmtPct(100) : "—"}
                 </td>
