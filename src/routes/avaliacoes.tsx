@@ -17,6 +17,8 @@ import {
 import * as XLSX from "xlsx";
 import { exportarHtml } from "@/lib/wa/exportar-html";
 import { Painel } from "@/components/wa/Graficos";
+import { TabelaResumo, type Foco } from "@/components/wa/TabelaResumo";
+import { FAIXAS, naFaixa, periodoAnterior, resumir, type FaixaNota } from "@/lib/wa/agrupamento";
 import { CORES, addDays, fmtData, fmtDataCurta, fmtNum, fmtPct } from "@/lib/wa/calc";
 import {
   CRITERIOS_CANAL,
@@ -106,10 +108,14 @@ export function Avaliacoes({
     dataFim: ultima,
     servico: "todos",
     canal: "todos",
+    faixa: "todas" as FaixaNota,
   });
   const [draft, setDraft] = useState(filtros);
 
   const [sentimentoFiltro, setSentimentoFiltro] = useState("todos");
+  const [comparar, setComparar] = useState(false);
+  // Linha da tabela de resumo escolhida para filtrar a lista de comentários
+  const [foco, setFoco] = useState<Foco | null>(null);
 
   // Os dados chegam do banco de forma assíncrona: ajusta o período a todo o histórico disponível.
   useEffect(() => {
@@ -128,6 +134,9 @@ export function Avaliacoes({
     );
   }, [primeira, ultima, modo]);
 
+
+  // A linha escolhida na tabela de resumo deixa de valer quando o recorte muda
+  useEffect(() => setFoco(null), [filtros]);
 
   const servicosNomes = useMemo(
     () => [...new Set([...state.servicos.map((s) => s.nome), ...avaliacoesBase.map((a) => a.servico)])],
@@ -161,10 +170,27 @@ export function Avaliacoes({
           a.data >= filtros.dataInicio &&
           a.data <= filtros.dataFim &&
           (filtros.servico === "todos" || a.servico === filtros.servico) &&
-          (filtros.canal === "todos" || a.canal === filtros.canal),
+          (filtros.canal === "todos" || a.canal === filtros.canal) &&
+          naFaixa(a, filtros.faixa),
       ),
     [filtros, avaliacoesBase],
   );
+
+  // Período imediatamente anterior, do mesmo tamanho, com os mesmos filtros de serviço, canal e faixa
+  const anterior = useMemo(() => {
+    if (!comparar) return null;
+    const p = periodoAnterior(filtros.dataInicio, filtros.dataFim);
+    const dele = avaliacoesBase.filter(
+      (a) =>
+        a.data >= p.inicio &&
+        a.data <= p.fim &&
+        (filtros.servico === "todos" || a.servico === filtros.servico) &&
+        (filtros.canal === "todos" || a.canal === filtros.canal) &&
+        naFaixa(a, filtros.faixa),
+    );
+    return { ...p, resumo: resumir(dele, comentarioValidoParaAnalise) };
+  }, [comparar, filtros, avaliacoesBase]);
+  const atualResumo = useMemo(() => resumir(lista, comentarioValidoParaAnalise), [lista]);
 
   const notasCanal = lista.filter((a) => a.notaCanal !== null).map((a) => a.notaCanal!);
   const notasServico = lista.filter((a) => a.notaServico !== null).map((a) => a.notaServico!);
@@ -179,9 +205,11 @@ export function Avaliacoes({
   const comentariosFiltrados = useMemo(
     () =>
       comentarios.filter(
-        (a) => sentimentoFiltro === "todos" || a.sentimento === sentimentoFiltro,
+        (a) =>
+          (sentimentoFiltro === "todos" || a.sentimento === sentimentoFiltro) &&
+          (!foco || ((foco.data === null || a.data === foco.data) && (foco.servico === null || a.servico === foco.servico))),
       ),
-    [comentarios, sentimentoFiltro],
+    [comentarios, sentimentoFiltro, foco],
   );
 
 
@@ -293,7 +321,9 @@ export function Avaliacoes({
     sentimentoFiltro === "todos" ? "Todos" : (ROTULO_SENT[sentimentoFiltro] ?? "Todos");
   const resumoRecorte = `Período de ${fmtData(filtros.dataInicio)} a ${fmtData(
     filtros.dataFim,
-  )} • Serviço: ${nomeServicoFiltro} • Canal: ${nomeCanalFiltro} • Sentimento: ${nomeSentimentoFiltro}`;
+  )} • Serviço: ${nomeServicoFiltro} • Canal: ${nomeCanalFiltro} • Sentimento: ${nomeSentimentoFiltro}${
+    filtros.faixa === "todas" ? "" : ` • Nota: ${FAIXAS.find((f) => f.id === filtros.faixa)?.rotulo}`
+  }`;
 
   function imprimirComentarios() {
     const esc = (t: string) =>
@@ -455,7 +485,38 @@ export function Avaliacoes({
               ))}
             </select>
           </div>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground" htmlFor="a-faixa">
+              Faixa de nota do serviço
+            </label>
+            <select
+              id="a-faixa"
+              className={campo}
+              value={draft.faixa}
+              onChange={(e) => {
+                const novo = { ...draft, faixa: e.target.value as FaixaNota };
+                setDraft(novo);
+                setFiltros(novo);
+              }}
+            >
+              {FAIXAS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.rotulo}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
+
+        <label className="mt-3 flex w-fit cursor-pointer items-center gap-2 text-sm">
+          <input type="checkbox" checked={comparar} onChange={(e) => setComparar(e.target.checked)} />
+          Comparar com o período anterior
+          {anterior && (
+            <span className="text-xs text-muted-foreground">
+              ({fmtData(anterior.inicio)} a {fmtData(anterior.fim)})
+            </span>
+          )}
+        </label>
 
         <div className="mt-3 flex flex-wrap gap-2">
           <button
@@ -472,7 +533,9 @@ export function Avaliacoes({
                 dataFim: ultima,
                 servico: "todos",
                 canal: "todos",
+                faixa: "todas" as FaixaNota,
               };
+              setComparar(false);
               setDraft(limpo);
 
               setFiltros(limpo);
@@ -513,22 +576,26 @@ export function Avaliacoes({
           <div>
             <dt className="text-xs text-muted-foreground">Total de avaliações válidas</dt>
             <dd className="text-xl font-semibold tabular-nums">{fmtNum(lista.length)}</dd>
+            {anterior && <Variacao atual={atualResumo.n} antes={anterior.resumo.n} casas={0} />}
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Nota média do canal</dt>
             <dd className="text-xl font-semibold tabular-nums">
               {media(notasCanal) === null ? "–" : num(media(notasCanal)!, 2)}
             </dd>
+            {anterior && <Variacao atual={atualResumo.notaCanal} antes={anterior.resumo.notaCanal} casas={2} />}
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Nota média da execução do serviço</dt>
             <dd className="text-xl font-semibold tabular-nums">
               {media(notasServico) === null ? "–" : num(media(notasServico)!, 2)}
             </dd>
+            {anterior && <Variacao atual={atualResumo.notaServico} antes={anterior.resumo.notaServico} casas={2} />}
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Registros com comentários</dt>
             <dd className="text-xl font-semibold tabular-nums">{fmtNum(comentarios.length)}</dd>
+            {anterior && <Variacao atual={atualResumo.comentarios} antes={anterior.resumo.comentarios} casas={0} />}
           </div>
         </dl>
       </Painel>
@@ -556,33 +623,16 @@ export function Avaliacoes({
           </LineChart>
         </ResponsiveContainer>
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[520px] text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs uppercase text-muted-foreground">
-                <th className="py-2 pr-4">Data</th>
-                <th className="py-2 pr-4 text-right">Avaliações</th>
-                <th className="py-2 pr-4 text-right">Nota média do canal</th>
-                <th className="py-2 pr-4 text-right">Nota média do serviço</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...serie].reverse().map((s) => (
-                <tr key={s.data} className="border-b border-border/60">
-                  <td className="py-2.5 pr-4 whitespace-nowrap">{fmtData(s.data)}</td>
-                  <td className="py-2.5 pr-4 text-right tabular-nums">{fmtNum(s.avaliacoes)}</td>
-                  <td className="py-2.5 pr-4 text-right tabular-nums">
-                    {s.canal === null ? "–" : num(s.canal, 2)}
-                  </td>
-                  <td className="py-2.5 pr-4 text-right tabular-nums">
-                    {s.servico === null ? "–" : num(s.servico, 2)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </Painel>
+
+      <TabelaResumo
+        variante="notas"
+        lista={lista}
+        servicos={state.servicos}
+        dias={dias}
+        dataFim={filtros.dataFim}
+        servicoFiltro={filtros.servico}
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Painel titulo="Distribuição das notas – Canal">
@@ -657,16 +707,54 @@ export function Avaliacoes({
                 <p className="text-xs font-semibold uppercase tracking-wide">{c.nome}</p>
                 <p className="mt-2 text-3xl font-bold tabular-nums">{fmtNum(c.qtd)}</p>
                 <p className="mt-1 text-sm font-medium tabular-nums">{num(c.pct, 1)}%</p>
+                {anterior && (
+                  <Variacao
+                    atual={c.qtd}
+                    antes={
+                      c.chave === "todos"
+                        ? anterior.resumo.classificados
+                        : (anterior.resumo[
+                            (c.chave === "positivo" ? "positivos" : c.chave === "neutro" ? "neutros" : "negativos") as
+                              | "positivos"
+                              | "neutros"
+                              | "negativos"
+                          ] as number)
+                    }
+                    casas={0}
+                  />
+                )}
               </button>
             );
           })}
         </div>
       </Painel>
 
+      <TabelaResumo
+        variante="comentarios"
+        lista={lista}
+        servicos={state.servicos}
+        dias={dias}
+        dataFim={filtros.dataFim}
+        servicoFiltro={filtros.servico}
+        foco={foco}
+        onFoco={setFoco}
+      />
+
       <Painel
         titulo="Comentários dos cidadãos"
         descricao={`Comentários exibidos: ${fmtNum(comentariosFiltrados.length)} • ${resumoRecorte}`}
       >
+        {foco && (
+          <p className="mb-3 flex flex-wrap items-center gap-2 text-sm print:hidden">
+            <span className="rounded-full bg-secondary px-3 py-1 text-xs font-medium">
+              Filtrado pela tabela:{" "}
+              {[foco.data ? fmtData(foco.data) : null, foco.servico].filter(Boolean).join(" • ")}
+            </span>
+            <button type="button" className="text-xs underline" onClick={() => setFoco(null)}>
+              Remover
+            </button>
+          </p>
+        )}
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3 print:hidden">
           <div className="w-full sm:w-64">
             <label className="mb-1 block text-xs text-muted-foreground" htmlFor="c-sent">
@@ -779,3 +867,18 @@ function BlocoCriterios({
 }
 
 const eixoPadrao = { fontSize: 12, fill: "var(--muted-foreground)" };
+
+/** Valor do período anterior e a diferença para o atual (aparece só com "Comparar" ligado). */
+function Variacao({ atual, antes, casas }: { atual: number | null; antes: number | null; casas: number }) {
+  if (atual === null || antes === null) {
+    return <p className="mt-0.5 text-xs font-normal text-muted-foreground">Anterior: –</p>;
+  }
+  const d = atual - antes;
+  const sinal = d > 0 ? "+" : d < 0 ? "−" : "";
+  return (
+    <p className="mt-0.5 text-xs font-normal text-muted-foreground tabular-nums">
+      Anterior: {num(antes, casas)} ({sinal}
+      {num(Math.abs(d), casas)})
+    </p>
+  );
+}

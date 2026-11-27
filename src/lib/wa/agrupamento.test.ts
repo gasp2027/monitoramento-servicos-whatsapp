@@ -1,0 +1,113 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { agruparPorDia, agruparPorServico, naFaixa, periodoAnterior, resumir } from "./agrupamento.ts";
+import type { ServicoLinha } from "./agrupamento.ts";
+import type { Avaliacao } from "./avaliacoes.ts";
+
+const vazio = [false, false, false];
+const av = (p: Partial<Avaliacao>): Avaliacao => ({
+  data: "2026-11-26",
+  servico: "CIN",
+  notaCanal: 10,
+  notaServico: 10,
+  canalMelhorar: vazio,
+  canalPorque: vazio,
+  canalGostou: vazio,
+  servicoMelhorar: vazio,
+  servicoPorque: vazio,
+  servicoGostou: vazio,
+  canal: "WhatsApp",
+  comentario: "",
+  sentimento: "",
+  ...p,
+});
+const valido = (a: Avaliacao) => a.comentario.trim() !== "";
+
+const servicos: ServicoLinha[] = [
+  { nome: "CIN", ordem: 1, inicio: "2026-08-03", ativo: true },
+  { nome: "Matrícula", ordem: 2, inicio: "2026-11-09", ativo: true },
+  { nome: "Saúde", ordem: 3, inicio: "2026-11-26", ativo: true },
+];
+
+describe("resumir", () => {
+  test("média ponderada: cada avaliação conta uma vez", () => {
+    const r = resumir([av({ notaServico: 10 }), av({ notaServico: 10 }), av({ notaServico: 4 })], valido);
+    assert.equal(r.n, 3);
+    assert.equal(r.notaServico, 8);
+  });
+  test("avaliação sem nota não entra na média, mas conta na quantidade", () => {
+    const r = resumir([av({ notaCanal: null, notaServico: null }), av({ notaCanal: 8, notaServico: 6 })], valido);
+    assert.equal(r.n, 2);
+    assert.equal(r.notaCanal, 8);
+    assert.equal(r.notaServico, 6);
+  });
+  test("conta comentários e sentimentos", () => {
+    const r = resumir(
+      [av({ comentario: "ótimo", sentimento: "positivo" }), av({ comentario: "ruim", sentimento: "negativo" }), av({})],
+      valido,
+    );
+    assert.deepEqual([r.comentarios, r.classificados, r.positivos, r.negativos], [2, 2, 1, 1]);
+  });
+  test("sem avaliações: médias nulas", () => {
+    assert.equal(resumir([], valido).notaCanal, null);
+  });
+});
+
+describe("naFaixa", () => {
+  test("limites das faixas", () => {
+    assert.ok(naFaixa({ notaServico: 6 }, "criticas") && !naFaixa({ notaServico: 7 }, "criticas"));
+    assert.ok(naFaixa({ notaServico: 7 }, "neutras") && naFaixa({ notaServico: 8 }, "neutras"));
+    assert.ok(naFaixa({ notaServico: 9 }, "promotoras") && !naFaixa({ notaServico: 8 }, "promotoras"));
+    assert.ok(!naFaixa({ notaServico: null }, "criticas") && naFaixa({ notaServico: null }, "todas"));
+  });
+});
+
+describe("agruparPorDia", () => {
+  const lista = [av({ data: "2026-11-26" }), av({ data: "2026-11-26", servico: "Matrícula", notaServico: 8 }), av({ data: "2026-11-25" })];
+  const dias = ["2026-11-24", "2026-11-25", "2026-11-26"];
+  const g = agruparPorDia(lista, servicos, dias, valido);
+
+  test("dias do mais recente ao mais antigo", () => {
+    assert.deepEqual(g.map((x) => x.data), ["2026-11-26", "2026-11-25", "2026-11-24"]);
+  });
+  test("dia com avaliações lista os serviços já monitorados, com '–' (resumo nulo) onde não há avaliação", () => {
+    const d26 = g[0]!;
+    assert.deepEqual(d26.linhas.map((l) => [l.servico, l.resumo?.n ?? null]), [["CIN", 1], ["Matrícula", 1], ["Saúde", null]]);
+    // serviço ainda não iniciado no dia não aparece
+    assert.deepEqual(g[1]!.linhas.map((l) => l.servico), ["CIN", "Matrícula"]);
+  });
+  test("dia sem avaliações traz só o total", () => {
+    assert.equal(g[2]!.linhas.length, 0);
+    assert.equal(g[2]!.total.n, 0);
+  });
+  test("total do dia soma os serviços", () => {
+    assert.equal(g[0]!.total.n, 2);
+    assert.equal(g[0]!.total.notaServico, 9);
+  });
+  test("filtrar por um serviço mostra só ele", () => {
+    const so = agruparPorDia(lista.filter((a) => a.servico === "CIN"), servicos, dias, valido, "CIN");
+    assert.deepEqual(so[0]!.linhas.map((l) => l.servico), ["CIN"]);
+  });
+});
+
+describe("agruparPorServico", () => {
+  const lista = [av({ data: "2026-11-26" }), av({ data: "2026-11-25" }), av({ data: "2026-11-25", servico: "Outro" })];
+  const g = agruparPorServico(lista, servicos, valido, "2026-11-26");
+  test("serviço sem avaliação no período entra com total vazio; os fora do cadastro vão ao fim", () => {
+    assert.deepEqual(g.map((x) => [x.servico, x.total.n]), [["CIN", 2], ["Matrícula", 0], ["Saúde", 0], ["Outro", 1]]);
+  });
+  test("dias do serviço do mais recente ao mais antigo", () => {
+    assert.deepEqual(g[0]!.dias.map((d) => d.data), ["2026-11-26", "2026-11-25"]);
+  });
+  test("serviço que ainda não tinha começado no fim do período não aparece", () => {
+    const g2 = agruparPorServico([av({ data: "2026-11-10" })], servicos, valido, "2026-11-10");
+    assert.deepEqual(g2.map((x) => x.servico), ["CIN", "Matrícula"]);
+  });
+});
+
+describe("periodoAnterior", () => {
+  test("mesmo tamanho, imediatamente antes", () => {
+    assert.deepEqual(periodoAnterior("2026-11-20", "2026-11-26"), { inicio: "2026-11-13", fim: "2026-11-19" });
+    assert.deepEqual(periodoAnterior("2026-11-26", "2026-11-26"), { inicio: "2026-11-25", fim: "2026-11-25" });
+  });
+});
