@@ -18,7 +18,16 @@ import * as XLSX from "xlsx";
 import { exportarHtml } from "@/lib/wa/exportar-html";
 import { Painel } from "@/components/wa/Graficos";
 import { TabelaResumo, type Foco } from "@/components/wa/TabelaResumo";
-import { FAIXAS, naFaixa, periodoAnterior, resumir, type FaixaNota } from "@/lib/wa/agrupamento";
+import {
+  FAIXAS,
+  atendimentosPorServicoDia,
+  naFaixa,
+  periodoAnterior,
+  resumir,
+  somarAtendimentos,
+  taxaAvaliacao,
+  type FaixaNota,
+} from "@/lib/wa/agrupamento";
 import { CORES, addDays, fmtData, fmtDataCurta, fmtNum, fmtPct, fmtQtdPct } from "@/lib/wa/calc";
 import {
   CRITERIOS_CANAL,
@@ -191,6 +200,21 @@ export function Avaliacoes({
     return { ...p, resumo: resumir(dele, comentarioValidoParaAnalise) };
   }, [comparar, filtros, avaliacoesBase]);
   const atualResumo = useMemo(() => resumir(lista, comentarioValidoParaAnalise), [lista]);
+
+  // Taxa de avaliação: avaliações do recorte ÷ atendimentos do mesmo serviço e período
+  const atendimentos = useMemo(
+    () => atendimentosPorServicoDia(state.registros, state.servicos),
+    [state.registros, state.servicos],
+  );
+  const servicoSel = filtros.servico === "todos" ? undefined : filtros.servico;
+  const atendPeriodo = somarAtendimentos(atendimentos, filtros.dataInicio, filtros.dataFim, servicoSel);
+  const taxa = taxaAvaliacao(lista.length, atendPeriodo);
+  const taxaAnterior = anterior
+    ? taxaAvaliacao(
+        anterior.resumo.n,
+        somarAtendimentos(atendimentos, anterior.inicio, anterior.fim, servicoSel),
+      )
+    : null;
 
   const notasCanal = lista.filter((a) => a.notaCanal !== null).map((a) => a.notaCanal!);
   const notasServico = lista.filter((a) => a.notaServico !== null).map((a) => a.notaServico!);
@@ -572,7 +596,7 @@ export function Avaliacoes({
           {filtros.servico === "todos" ? "Todos os serviços" : filtros.servico} • Canal: WhatsApp
 
         </p>
-        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
           <div>
             <dt className="text-xs text-muted-foreground">Total de avaliações válidas</dt>
             <dd className="text-xl font-semibold tabular-nums">{fmtNum(lista.length)}</dd>
@@ -596,6 +620,14 @@ export function Avaliacoes({
             <dt className="text-xs text-muted-foreground">Registros com comentários</dt>
             <dd className="text-xl font-semibold tabular-nums">{fmtNum(comentarios.length)}</dd>
             {anterior && <Variacao atual={atualResumo.comentarios} antes={anterior.resumo.comentarios} casas={0} />}
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Taxa de avaliação (% dos atendimentos)</dt>
+            <dd className="text-xl font-semibold tabular-nums">{taxa === null ? "–" : fmtPct(taxa)}</dd>
+            <p className="mt-0.5 text-xs font-normal text-muted-foreground tabular-nums">
+              {fmtNum(lista.length)} de {fmtNum(atendPeriodo)} atendimentos
+            </p>
+            {anterior && <Variacao atual={taxa} antes={taxaAnterior} casas={1} />}
           </div>
         </dl>
       </Painel>
@@ -636,7 +668,9 @@ export function Avaliacoes({
         lista={lista}
         servicos={state.servicos}
         dias={dias}
+        dataInicio={filtros.dataInicio}
         dataFim={filtros.dataFim}
+        atendimentos={atendimentos}
         servicoFiltro={filtros.servico}
       />
 

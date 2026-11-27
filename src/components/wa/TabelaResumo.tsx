@@ -1,8 +1,15 @@
 import { Fragment, useMemo, useState } from "react";
 import { Painel } from "@/components/wa/Graficos";
-import { SEP_QTD_PCT, fmtData, fmtNum } from "@/lib/wa/calc";
+import { SEP_QTD_PCT, fmtData, fmtNum, fmtPct } from "@/lib/wa/calc";
 import { comentarioValidoParaAnalise, type Avaliacao } from "@/lib/wa/avaliacoes";
-import { agruparPorServico, resumir, type Resumo, type ServicoLinha } from "@/lib/wa/agrupamento";
+import {
+  agruparPorServico,
+  resumir,
+  somarAtendimentos,
+  taxaAvaliacao,
+  type Resumo,
+  type ServicoLinha,
+} from "@/lib/wa/agrupamento";
 import type { Servico } from "@/lib/wa/types";
 
 export interface Foco {
@@ -29,7 +36,9 @@ export function TabelaResumo({
   lista,
   servicos,
   dias,
+  dataInicio,
   dataFim,
+  atendimentos,
   servicoFiltro,
   foco,
   onFoco,
@@ -39,7 +48,10 @@ export function TabelaResumo({
   servicos: Servico[];
   /** dias do período com atendimento ou avaliação */
   dias: string[];
+  dataInicio?: string;
   dataFim: string;
+  /** atendimentos por serviço (nome completo) e dia; habilita a coluna "% dos atendimentos" na variante "notas" */
+  atendimentos?: Map<string, Map<string, number>>;
   /** nome completo do serviço filtrado, ou "todos" */
   servicoFiltro: string;
   foco?: Foco | null;
@@ -67,15 +79,32 @@ export function TabelaResumo({
 
   const rotulo = (n: string) => n;
 
+  // Taxa de avaliação: avaliações ÷ atendimentos do mesmo serviço e período
+  const temTaxa = variante === "notas" && !!atendimentos && !!dataInicio;
+  const atendDia = (servico: string, data: string) => atendimentos?.get(servico)?.get(data) ?? 0;
+  const atendServico = (servico: string) =>
+    atendimentos && dataInicio ? somarAtendimentos(atendimentos, dataInicio, dataFim, servico) : 0;
+  const atendTotal =
+    atendimentos && dataInicio ? somarAtendimentos(atendimentos, dataInicio, dataFim, somente) : 0;
+
   const colunas =
     variante === "notas"
-      ? ["Avaliações", "Nota média do canal", "Nota média do serviço"]
+      ? [
+          "Avaliações",
+          "Nota média do canal",
+          "Nota média do serviço",
+          ...(temTaxa ? ["% dos atendimentos"] : []),
+        ]
       : ["Comentários", "Positivos", "Neutros", "Negativos"];
   const nCol = colunas.length;
 
-  const celulas = (r: Resumo | null) => {
+  const celulas = (r: Resumo | null, atend = 0) => {
     if (variante === "notas") {
-      return r === null ? ["–", "–", "–"] : [fmtNum(r.n), dec(r.notaCanal), dec(r.notaServico)];
+      const base =
+        r === null ? ["–", "–", "–"] : [fmtNum(r.n), dec(r.notaCanal), dec(r.notaServico)];
+      if (!temTaxa) return base;
+      const t = r === null ? null : taxaAvaliacao(r.n, atend);
+      return [...base, t === null ? "–" : fmtPct(t)];
     }
     if (r === null || r.comentarios === 0) return [r === null ? "–" : "0", "–", "–", "–"];
     return [
@@ -104,9 +133,9 @@ export function TabelaResumo({
       : { className: "" };
   const marca = (f: Foco) => (clicavel && focoIgual(f) ? "bg-accent" : "");
 
-  const Num = ({ r }: { r: Resumo | null }) => (
+  const Num = ({ r, atend }: { r: Resumo | null; atend?: number }) => (
     <>
-      {celulas(r).map((c, i) => (
+      {celulas(r, atend).map((c, i) => (
         <td key={i} className="py-2 pr-3 text-right tabular-nums whitespace-nowrap">
           {c}
         </td>
@@ -118,7 +147,7 @@ export function TabelaResumo({
     variante === "notas" ? "Avaliações por período e serviço" : "Comentários por período e serviço";
   const descricao =
     variante === "notas"
-      ? "Quantidade de avaliações e nota média do canal e da execução do serviço. Serviço sem avaliação aparece com “–”."
+      ? "Quantidade de avaliações, nota média do canal e da execução do serviço e a taxa de avaliação (avaliações ÷ atendimentos do mesmo serviço e período). Serviço sem avaliação aparece com “–”."
       : "Quantidade de comentários e sentimento por serviço. Clique numa linha para filtrar a lista abaixo.";
 
   return (
@@ -151,7 +180,7 @@ export function TabelaResumo({
                   >
                     <td className="py-2 pr-3 font-semibold">{rotulo(g.servico)}</td>
                     <td className="py-2 pr-3 whitespace-nowrap">{fmtData(d.data)}</td>
-                    <Num r={d.resumo} />
+                    <Num r={d.resumo} atend={atendDia(g.servico, d.data)} />
                   </tr>
                 );
               }
@@ -184,7 +213,7 @@ export function TabelaResumo({
                     <td className="py-2 pr-3 text-xs uppercase tracking-wide">
                       {g.total.n ? "Total do serviço" : "Sem avaliações no período"}
                     </td>
-                    <Num r={g.total.n ? g.total : null} />
+                    <Num r={g.total.n ? g.total : null} atend={atendServico(g.servico)} />
                   </tr>
                   {aberto &&
                     g.dias.map((d) => {
@@ -198,7 +227,7 @@ export function TabelaResumo({
                         >
                           <td className="py-2 pr-3" />
                           <td className="py-2 pr-3 whitespace-nowrap">{fmtData(d.data)}</td>
-                          <Num r={d.resumo} />
+                          <Num r={d.resumo} atend={atendDia(g.servico, d.data)} />
                         </tr>
                       );
                     })}
@@ -219,7 +248,7 @@ export function TabelaResumo({
               <td className="py-3 pr-3 text-xs uppercase tracking-wide" colSpan={2}>
                 Total do período
               </td>
-              <Num r={totalPeriodo} />
+              <Num r={totalPeriodo} atend={atendTotal} />
             </tr>
           </tfoot>
         </table>
