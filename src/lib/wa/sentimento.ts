@@ -62,6 +62,8 @@ const POSITIVOS: RegExp[] = [
   /\binteressante\b/, /\bnecessario e\b/, /\bimportante\b/, /\bvalia\b/, /(?<!sem )\bsucesso\b/,
   /[❤\u{1F44D}\u{1F44F}\u{1F60A}\u{1F600}\u{1F970}\u{1F60D}\u{1F499}\u{1F49A}\u{1F496}]/u,
   /^100%?$/, /^10$/, /\b100%/, /\bnota mil\b/, /\bmelhor(ou| que)\b/,
+  // erros de digitação frequentes e termos de elogio que faltavam
+  /\bp[a-z]{2,4}b[a-z]{1,2}ns\b/, /\b[ei]n?formei certo\b/, /\bpresteza\b/, /(?<!como )\bfunciona\b/,
 ];
 
 /** Expressões negativas dirigidas ao atendimento/canal/serviço. */
@@ -94,7 +96,7 @@ const NEGATIVOS: RegExp[] = [
   /\bnunca (tem|ha|consigo|consegui|conseguimos|encontr[a-z]*|aparece|funciona|atende[a-z]*|responde[a-z]*|achei|vi)\b/,
   /\b(ainda )?nao (foi )?(entregue|concluid[oa]|finalizad[oa])\b/,
   // falta de vaga/data/horário/disponibilidade
-  /\b(sem|nenhum[a]?|poucas?|falta(m)?( de)?|nao (tem|ha|existe|tinha)( mais)?|nunca (tem|ha)|cade( as)?|esgotad[oa]s?|lotad[oa]s?|cheio|cheia|indisponivel)\b[^.]{0,25}\b(vagas?|datas?|dias?|horarios?|disponibilidade|disponivel|disponiveis|agenda|agendamentos?|unidades?|opcao|opcoes)\b/,
+  /\b(sem|nenhum[a]?|pouc[ao]s?|falta(m)?( de)?|nao (tem|ha|existe|tinha)( mais)?|nunca (tem|ha)|cade( as)?|esgotad[oa]s?|lotad[oa]s?|cheio|cheia|indisponivel)\b[^.]{0,25}\b(vagas?|datas?|dias?|horarios?|disponibilidade|disponivel|disponiveis|agenda|agendamentos?|unidades?|opcao|opcoes)\b/,
   /\b(vagas?|datas?|horarios?|agenda)\b[^.]{0,20}\b(esgotad|lotad|acabou|acabaram|indisponi|poucas?|insuficient)/,
   /\btent(ando|ado|ei|o|ativas?|ar)\b[^.]{0,60}\b(agendar|marcar|conseguir|fazer|tirar|renovar|solicitar|ha|\d)/,
   /\b(ha|faz|fazem|mais de|ja)\b[^.]{0,12}\b(dias|semanas|meses|mes|ano|anos|vezes)\b[^.]{0,30}\b(tent|esper|aguard|sem)/,
@@ -109,6 +111,10 @@ const NEGATIVOS: RegExp[] = [
   /\bcomplexo\b/, /\bdemora\b/, /\bnao ha como\b/, /\bmuito distante\b/,
   /\bnao (aceit|libera|permite|deixa)[a-z]*\b/, /\bnao (esta|estao) (disponivel|funcionando|conseguindo)\b/,
   /\bbaixa\b/, /\bcobranca\b/, /\bsem opcao\b/,
+  // críticas implícitas (sem palavra negativa óbvia)
+  /\binfelizmente\b/, /\bfrustante\b/, /\bninguem (esclarece|responde|atende|resolve|ajuda|sabe|explica|informa)\b/,
+  /\bpela metade\b/, /\bincomplet[oa]s?\b/, /\b(varias|muitas|diversas) vezes\b/,
+  /\bnao (ha|teve|tem|havia) (clareza|opcao|data|horario)\b/, /\blastima\b/, /\bfala que (esta|ta) errado\b/,
 ];
 
 /** Pedidos de melhoria que expressam falta -> crítica. */
@@ -120,7 +126,7 @@ const CRITICA_FALTA: RegExp[] = [
   /\bvarias? (vezes|tentativas)\b[^.]{0,30}\bnao\b/,
   /\bmais (vagas?|datas?|horarios?|opcoes|opcao|unidades|locais|agilidade|atendentes|disponibilidade|clareza|informacoes)\b/,
   /\b(aumentar|ampliar|abrir|disponibilizar|liberar|melhorar|melhorem|melhore|agilizar|implementar)\b/,
-  /\b(deveria|deveriam|devia|poderia|poderiam|podia|seria (bom|melhor|importante)|tem que|tinha que|precisa(m)?( ser| ter| de)?|precisamos|preciso( de)?)\b/,
+  /\b(deveria|deveriam|devia|poderia|poderiam|podia|seria (bom|melhor|importante)|tem que|tinha que|(?<!resposta |informacao |bem |muito |mais )precisa(m)?( ser| ter| de)?|precisamos|(?<!bem |muito |mais )preciso( de)?)\b/,
   /\b(atendimento|atendente) humano\b/, /\b(falar|conversar) com (um )?(humano|atendente|pessoa)\b/,
 ];
 
@@ -160,15 +166,31 @@ function achados(texto: string, lista: RegExp[]) {
 
 /** Positivo precedido de negação ("não foi bom") deixa de ser positivo. */
 function positivosValidos(texto: string) {
-  let total = 0;
+  const trechos: [number, number][] = [];
   for (const r of POSITIVOS) {
     const m = r.exec(texto);
     if (!m) continue;
     const antes = texto.slice(Math.max(0, m.index - 20), m.index);
     if (/\b(n[ao]o|nem|nunca|jamais)\b[^.]{0,12}$/.test(antes)) continue;
-    total += 1;
+    // desejo/pedido ("poderia ser mais fácil", "seria bom") não é elogio
+    if (/\b(poderia|poderiam|deveria|deveriam|tem que|tinha que|precisa|seria|queria|gostaria)\b[^.,;]{0,25}$/.test(texto.slice(Math.max(0, m.index - 30), m.index))) continue;
+    trechos.push([m.index, m.index + m[0].length]);
+  }
+  // expressões que se sobrepõem ("muito bom" / "bom") contam como um único elogio
+  trechos.sort((a, b) => a[0] - b[0]);
+  let total = 0;
+  let fim = -1;
+  for (const [ini, f] of trechos) {
+    if (ini >= fim) total += 1;
+    fim = Math.max(fim, f);
   }
   return total;
+}
+
+/** Trecho depois de "mas/porém/...": é nele que costuma estar a opinião final. */
+function depoisDaRessalva(texto: string) {
+  const m = /(\b(mas|porem|entretanto|contudo|so que|no entanto|todavia)\b|,\s*mais\s+(?!vagas|datas|horarios|opcoes|unidades|locais|agilidade|atendentes))/.exec(texto);
+  return m ? texto.slice(m.index + m[0].length) : null;
 }
 
 export function classificarSentimento(
@@ -197,6 +219,14 @@ export function classificarSentimento(
   if (pos && neg) {
     // crítica claramente dirigida a outro canal com elogio ao WhatsApp
     if (OUTROS_CANAIS.test(texto) && pos >= neg) return "positivo";
+    // "elogio, mas/porém problema": a ressalva decide; "problema, mas elogio": o elogio decide
+    const depois = depoisDaRessalva(texto);
+    if (depois) {
+      const posD = positivosValidos(depois);
+      const negD = achados(depois, NEGATIVOS) + achados(depois, CRITICA_FALTA);
+      if (negD && !posD) return "negativo";
+      if (posD && !negD) return "positivo";
+    }
     if (neg - pos >= 1) return "negativo";
     const ressalva = /\b(mas|porem|entretanto|contudo|so que|apesar|ainda assim|ainda nao)\b/.test(texto);
     if (ressalva) return "neutro";

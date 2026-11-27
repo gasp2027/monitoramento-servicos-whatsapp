@@ -48,3 +48,30 @@ describe("Classificação de sentimento", () => {
     assert.equal(classificarSentimento("Péssimo atendimento"), "negativo");
   });
 });
+
+describe("Classificação: ressalva, pedido e erros de digitação (rótulos do painel anterior)", () => {
+  const casos: [string, string][] = [
+    // elogio + "mas/porém" + problema real: a ressalva decide
+    ["Rápido mas não resolveu meu problema", "negativo"],
+    ["Gostei porém não consegui o agendamento", "negativo"],
+    ["Muito obrigada pelo atendimento,mas não consegui agendar", "negativo"],
+    ["Muito bom, porém poderia haver mais vagas", "negativo"],
+    // problema + ", mais" + elogio: o elogio decide
+    ["Não foi a resposta que eu esperava, mais o atendimento foi bem rápido e resposta precisa.", "positivo"],
+    // pedido de melhoria não é elogio
+    ["Poderia ser mais fácil pra conseguir atendimento", "negativo"],
+    ["Tem que ser mais claro nestes serviços", "negativo"],
+    // críticas implícitas
+    ["Infelizmente não podemos contar com o atendimento imediato.", "negativo"],
+    ["Ninguém esclarece dúvidas!", "negativo"],
+    ["Muitas cidade digitadas e pouco opção d agendamento.", "negativo"],
+    // erros de digitação e "preciso" como adjetivo
+    ["Paeabéns", "positivo"],
+    ["Me enformei certo", "positivo"],
+    ["Bem preciso", "positivo"],
+    ["Pelo whats app funciona", "positivo"],
+  ];
+  for (const [texto, esperado] of casos) {
+    test(`${esperado}: ${texto.slice(0, 50)}`, () => assert.equal(classificarSentimento(texto), esperado));
+  }
+});
