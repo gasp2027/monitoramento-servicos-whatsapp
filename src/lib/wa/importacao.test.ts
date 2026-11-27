@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { comentarioDeTeste, montarPrevia } from "./importacao.ts";
+import { comentarioDeTeste, montarPrevia, similaridadeNomes } from "./importacao.ts";
 import type { AvaliacaoBanco, AvaliacaoLida, ServicoBanco } from "./importacao.ts";
 
 const CIN = "Solicitar Carteira de Identidade Nacional - CIN";
@@ -90,5 +90,32 @@ describe("Registro de teste (regra do Word)", () => {
   });
   test("não exclui comentário real que só contém a palavra", () => {
     assert.equal(comentarioDeTeste("Fiz o teste e fui bem atendido"), false);
+  });
+});
+
+describe("Importação: serviço com nome parecido", () => {
+  const RETIRADA = "Reagendar Retirada de Medicamento";
+  const cadastrados: ServicoBanco[] = [
+    ...servicos,
+    { id: "svc-7", nome: RETIRADA, id_externo: null, ordem: 7, inicio: "2026-11-25", situacao: "ativo" },
+  ];
+  const wordRetirada = { datas: ["2026-11-26"], linhas: [{ data: "2026-11-26", nome: "Reagendar Retirada do Medicamento", quantidade: 58 }], avisos: [] };
+
+  test("'de' e 'do' contam como o mesmo nome; serviços diferentes não", () => {
+    assert.equal(similaridadeNomes("Reagendar Retirada do Medicamento", RETIRADA), 1);
+    assert.ok(similaridadeNomes(CIN, CNH) < 0.6);
+  });
+
+  test("nome novo parecido com um existente é sugerido, não vinculado automaticamente", () => {
+    const p = montarPrevia(wordRetirada, planilha([]), cadastrados, [], []);
+    assert.equal(p.novosServicos.length, 1);
+    assert.deepEqual(p.novosServicos[0].parecido, { id: "svc-7", nome: RETIRADA });
+  });
+
+  test("com vínculo, a execução vai para o serviço existente e nenhum serviço é criado", () => {
+    const p = montarPrevia(wordRetirada, planilha([]), cadastrados, [], [], { "reagendar retirada do medicamento": "svc-7" });
+    assert.equal(p.novosServicos.length, 0);
+    assert.equal(p.vinculados.length, 1);
+    assert.ok(p.execucoes.some((e) => e.servicoId === "svc-7" && e.quantidade === 58));
   });
 });

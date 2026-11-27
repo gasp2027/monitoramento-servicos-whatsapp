@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, FileSpreadsheet, Loader2, TriangleAlert } from "lucide-react";
 import * as XLSX from "xlsx";
@@ -14,6 +14,8 @@ import {
   type AvaliacaoBanco,
   type ExecucaoBanco,
   type Previa,
+  type ResultadoPlanilha,
+  type ResultadoWord,
   type ServicoBanco,
 } from "@/lib/wa/importacao";
 import { fmtData, fmtNum } from "@/lib/wa/calc";
@@ -32,6 +34,14 @@ async function lerTudo<T>(consulta: (de: number, ate: number) => PromiseLike<{ d
   return todos;
 }
 
+interface Entrada {
+  w: ResultadoWord;
+  p: ResultadoPlanilha;
+  servicos: ServicoBanco[];
+  execucoes: ExecucaoBanco[];
+  existentes: AvaliacaoBanco[];
+}
+
 export function AtualizacaoDiaria() {
   const [arquivos, setArquivos] = useState<File[]>([]);
   const [lendo, setLendo] = useState(false);
@@ -40,6 +50,30 @@ export function AtualizacaoDiaria() {
   const [substituir, setSubstituir] = useState<Record<string, boolean>>({});
   const [criar, setCriar] = useState<Record<string, boolean>>({});
   const [concluido, setConcluido] = useState<Record<string, number> | null>(null);
+  const [vinculos, setVinculos] = useState<Record<string, string>>({});
+  const entrada = useRef<Entrada | null>(null);
+
+  function aplicar(pr: Previa) {
+    setPrevia(pr);
+    // valor novo maior que o do banco = dia ainda em andamento; já vem marcado para substituir
+    setSubstituir(
+      Object.fromEntries(
+        pr.execucoes.filter((e) => e.situacao === "diferente" && e.atual !== null && e.quantidade > e.atual).map((e) => [`${e.data}|${e.servicoId}`, true]),
+      ),
+    );
+    setCriar(Object.fromEntries(pr.novosServicos.map((n) => [n.chave, true])));
+  }
+
+  /** Troca a decisão de um nome do Word: usar o serviço existente (id) ou cadastrar como novo (null). */
+  function decidirVinculo(chave: string, id: string | null) {
+    const ent = entrada.current;
+    if (!ent) return;
+    const vinc = { ...vinculos };
+    if (id) vinc[chave] = id;
+    else delete vinc[chave];
+    setVinculos(vinc);
+    aplicar(montarPrevia(ent.w, ent.p, ent.servicos, ent.execucoes, ent.existentes, vinc));
+  }
 
   async function ler() {
     if (arquivos.length === 0) return;
@@ -92,15 +126,14 @@ export function AtualizacaoDiaria() {
           )
         : [];
 
-      const pr = montarPrevia(w, p, servicos, execucoes, existentes);
-      setPrevia(pr);
-      // valor novo maior que o do banco = dia ainda em andamento; já vem marcado para substituir
-      setSubstituir(
-        Object.fromEntries(
-          pr.execucoes.filter((e) => e.situacao === "diferente" && e.atual !== null && e.quantidade > e.atual).map((e) => [`${e.data}|${e.servicoId}`, true]),
-        ),
-      );
-      setCriar(Object.fromEntries(pr.novosServicos.map((n) => [n.chave, true])));
+      const ent: Entrada = { w, p, servicos, execucoes, existentes };
+      entrada.current = ent;
+      // Primeira passada: descobre os serviços novos e, para cada um, o serviço parecido já cadastrado
+      const inicial = montarPrevia(w, p, servicos, execucoes, existentes);
+      // Nome parecido com um serviço existente já vem vinculado a ele (dá para trocar para "cadastrar novo")
+      const vinc = Object.fromEntries(inicial.novosServicos.filter((n) => n.parecido).map((n) => [n.chave, n.parecido!.id]));
+      setVinculos(vinc);
+      aplicar(montarPrevia(w, p, servicos, execucoes, existentes, vinc));
     } catch (e) {
       toast.error("Não foi possível ler os arquivos: " + (e instanceof Error ? e.message : "erro"));
     } finally {
@@ -266,15 +299,48 @@ export function AtualizacaoDiaria() {
             </div>
           </div>
 
+          {previa.vinculados.length > 0 && (
+            <div className="rounded-md border border-[var(--ring)] bg-[var(--sent-neu-soft)] p-3 text-sm">
+              <p className="font-medium">Nomes parecidos com serviços já cadastrados</p>
+              <p className="text-xs text-muted-foreground">
+                Estes nomes do Word não existem exatamente iguais no banco; foram somados ao serviço parecido, sem criar um novo.
+              </p>
+              {previa.vinculados.map((v) => (
+                <div key={v.chave} className="mt-2 flex flex-wrap items-center gap-2">
+                  <span>
+                    “{v.nome}” → <strong>{v.servico.nome}</strong>
+                  </span>
+                  <button type="button" className="rounded border px-2 py-0.5 text-xs hover:bg-accent" onClick={() => decidirVinculo(v.chave, null)}>
+                    São serviços diferentes: cadastrar novo
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
           {previa.novosServicos.length > 0 && (
             <div className="rounded-md border p-3 text-sm">
               <p className="font-medium">Serviços novos encontrados no Word</p>
               {previa.novosServicos.map((n) => (
-                <label key={n.chave} className="mt-2 flex items-center gap-2">
-                  <input type="checkbox" checked={!!criar[n.chave]} onChange={(e) => setCriar({ ...criar, [n.chave]: e.target.checked })} />
-                  Cadastrar “{n.nome}” a partir de {fmtData(n.inicio)}
-                  {n.id_externo ? ` (ID ${n.id_externo})` : ""}
-                </label>
+                <div key={n.chave} className="mt-2">
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={!!criar[n.chave]} onChange={(e) => setCriar({ ...criar, [n.chave]: e.target.checked })} />
+                    Cadastrar “{n.nome}” a partir de {fmtData(n.inicio)}
+                    {n.id_externo ? ` (ID ${n.id_externo})` : ""}
+                  </label>
+                  {n.parecido && (
+                    <p className="ml-6 mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--sent-neg)]">
+                      <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" /> Parece o mesmo serviço que “{n.parecido.nome}”.
+                      <button
+                        type="button"
+                        className="rounded border px-2 py-0.5 hover:bg-accent"
+                        onClick={() => decidirVinculo(n.chave, n.parecido!.id)}
+                      >
+                        Usar o existente
+                      </button>
+                    </p>
+                  )}
+                </div>
               ))}
             </div>
           )}

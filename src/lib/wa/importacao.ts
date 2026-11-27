@@ -240,6 +240,27 @@ export interface AvaliacaoBanco {
 const normNome = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").replace(/[–—]/g, "-").trim().toLowerCase();
 
+const PALAVRAS_VAZIAS = new Set(["de", "do", "da", "dos", "das", "e", "a", "o", "as", "os", "na", "no", "nas", "nos", "em", "para", "ao", "com", "por"]);
+const tokensNome = (s: string) =>
+  new Set(
+    normNome(s)
+      .replace(/[^a-z0-9 ]/g, " ")
+      .split(" ")
+      .filter((t) => t && !PALAVRAS_VAZIAS.has(t)),
+  );
+
+/** Semelhança (0 a 1) entre dois nomes de serviço, ignorando acento, caixa e palavras de ligação (de/do/da...). */
+export function similaridadeNomes(a: string, b: string): number {
+  const ta = tokensNome(a);
+  const tb = tokensNome(b);
+  if (ta.size === 0 || tb.size === 0) return 0;
+  let comuns = 0;
+  for (const t of ta) if (tb.has(t)) comuns++;
+  return comuns / (ta.size + tb.size - comuns);
+}
+
+const LIMITE_PARECIDO = 0.6;
+
 /** Registros de teste: comentário que começa com "teste" (sem diferenciar maiúsculas/espaços). */
 export const comentarioDeTeste = (c: string) => /^\s*teste/i.test(c);
 
@@ -276,6 +297,8 @@ export interface NovoServico {
   id: string;
   id_externo: string | null;
   inicio: string;
+  /** Serviço já cadastrado com nome muito parecido (possível mesmo serviço escrito de outro jeito). */
+  parecido: { id: string; nome: string } | null;
 }
 export interface AvaliacaoPronta extends AvaliacaoLida {
   servico: string;
@@ -285,6 +308,8 @@ export interface Previa {
   datas: string[];
   execucoes: LinhaExecucao[];
   novosServicos: NovoServico[];
+  /** Nomes do Word ligados a um serviço já cadastrado de nome parecido (nenhum serviço novo é criado). */
+  vinculados: { chave: string; nome: string; servico: { id: string; nome: string } }[];
   avaliacoes: AvaliacaoPronta[]; // somente as que serão incluídas
   resumoAvaliacoes: {
     lidas: number;
@@ -308,21 +333,42 @@ export function montarPrevia(
   servicos: ServicoBanco[],
   execucoes: ExecucaoBanco[],
   avaliacoesExistentes: AvaliacaoBanco[],
+  /** chave normalizada do nome no Word -> id de serviço existente a usar no lugar de cadastrar um novo */
+  vinculos: Record<string, string> = {},
 ): Previa {
   const avisos = [...word.avisos];
   const porNome = new Map(servicos.map((s) => [normNome(s.nome), s]));
+  const porId = new Map(servicos.map((s) => [s.id, s]));
   const porExterno = new Map(servicos.filter((s) => s.id_externo).map((s) => [s.id_externo as string, s]));
   const idExtPorNome = new Map(planilha.avaliacoes.map((a) => [normNome(a.servico_original), a.id_servico]));
 
   const novos = new Map<string, NovoServico>();
   let prox = Math.max(0, ...servicos.map((s) => Number(/^svc-(\d+)$/.exec(s.id)?.[1] ?? 0))) + 1;
   const linhasExec: LinhaExecucao[] = [];
+  const vinculados: Previa["vinculados"] = [];
   for (const l of word.linhas) {
     const chave = normNome(l.nome);
     const ext = idExtPorNome.get(chave) ?? null;
-    const s = porNome.get(chave) ?? (ext ? porExterno.get(ext) : undefined);
+    const exato = porNome.get(chave) ?? (ext ? porExterno.get(ext) : undefined);
+    const alvo = !exato && vinculos[chave] ? porId.get(vinculos[chave]) : undefined;
+    if (alvo && !vinculados.some((v) => v.chave === chave)) {
+      vinculados.push({ chave, nome: l.nome, servico: { id: alvo.id, nome: alvo.nome } });
+    }
+    const s = exato ?? alvo;
     if (!s && !novos.has(chave)) {
-      novos.set(chave, { chave, nome: l.nome, id: `svc-${prox++}`, id_externo: ext, inicio: l.data });
+      let melhor: { s: ServicoBanco; v: number } | null = null;
+      for (const c of servicos) {
+        const v = similaridadeNomes(l.nome, c.nome);
+        if (v >= LIMITE_PARECIDO && (!melhor || v > melhor.v)) melhor = { s: c, v };
+      }
+      novos.set(chave, {
+        chave,
+        nome: l.nome,
+        id: `svc-${prox++}`,
+        id_externo: ext,
+        inicio: l.data,
+        parecido: melhor ? { id: melhor.s.id, nome: melhor.s.nome } : null,
+      });
     }
     const servicoId = s ? s.id : novos.get(chave)!.id;
     const atual = s ? (execucoes.find((e) => e.data === l.data && e.servico_id === s.id)?.quantidade ?? null) : null;
@@ -363,6 +409,11 @@ export function montarPrevia(
   for (const n of novos.values()) {
     canonico.set(n.chave, n.nome);
     if (n.id_externo) canonico.set(`id:${n.id_externo}`, n.nome);
+  }
+  // Nomes vinculados a um serviço existente: avaliações com esse nome passam a usar o nome cadastrado
+  for (const [chave, id] of Object.entries(vinculos)) {
+    const alvo = porId.get(id);
+    if (alvo && !canonico.has(chave)) canonico.set(chave, alvo.nome);
   }
 
   const datasSet = new Set(word.datas);
@@ -443,6 +494,7 @@ export function montarPrevia(
     datas: word.datas,
     execucoes: linhasExec,
     novosServicos: [...novos.values()],
+    vinculados,
     avaliacoes: prontas,
     resumoAvaliacoes: {
       lidas: planilha.total,
