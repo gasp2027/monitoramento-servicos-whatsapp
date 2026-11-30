@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from "react";
 import { Painel } from "@/components/wa/Graficos";
+import { IconeServico } from "@/components/wa/IconeServico";
 import { SEP_QTD_PCT, fmtData, fmtNum, fmtPct } from "@/lib/wa/calc";
 import { comentarioValidoParaAnalise, type Avaliacao } from "@/lib/wa/avaliacoes";
 import { rotuloOrgao } from "@/lib/wa/orgaos";
@@ -79,7 +80,13 @@ export function TabelaResumo({
   );
   const totalPeriodo = useMemo(() => resumir(lista, comentarioValidoParaAnalise), [lista]);
 
-  const rotulo = (n: string) => n;
+  const idDe = useMemo(() => new Map(servicos.map((s) => [s.nome, s.id] as const)), [servicos]);
+  const rotulo = (n: string) => (
+    <span className="inline-flex items-center gap-2 align-middle">
+      {idDe.get(n) && <IconeServico servicoId={idDe.get(n)!} />}
+      {n}
+    </span>
+  );
   const orgaoDe = useMemo(() => new Map(servicos.map((s) => [s.nome, s.orgao] as const)), [servicos]);
   const Orgao = ({ servico }: { servico: string }) =>
     orgaoDe.get(servico) ? (

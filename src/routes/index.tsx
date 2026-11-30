@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { CalendarDays, CarFront, ChevronDown, ChevronUp, GraduationCap, Headphones, School, IdCard, Leaf } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronUp } from "lucide-react";
+import { IconeServico } from "@/components/wa/IconeServico";
 import { useEffect, useRef, useState } from "react";
 import { exportarHtml } from "@/lib/wa/exportar-html";
 import * as XLSX from "xlsx";
@@ -33,15 +34,6 @@ const num = (n: number, dec = 0) =>
   n.toLocaleString("pt-BR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
 
 const LIMITE_INICIAL_CARDS = 16;
-const ICONES_SERVICO = [IdCard, Headphones, CarFront, Leaf, GraduationCap, School] as const;
-const CORES_SERVICO = [
-  "bg-service-1-soft text-service-1 group-hover:border-service-1",
-  "bg-service-2-soft text-service-2 group-hover:border-service-2",
-  "bg-service-3-soft text-service-3 group-hover:border-service-3",
-  "bg-service-4-soft text-service-4 group-hover:border-service-4",
-  "bg-service-5-soft text-service-5 group-hover:border-service-5",
-  "bg-service-6-soft text-service-6 group-hover:border-service-6",
-] as const;
 
 function AtendimentosDiarios({ d, inicio, fim }: { d: Derived; inicio: string; fim: string }) {
   const [expandido, setExpandido] = useState(false);
@@ -84,15 +76,11 @@ function AtendimentosDiarios({ d, inicio, fim }: { d: Derived; inicio: string; f
                 </header>
                 <dl className="space-y-1 p-2.5">
                   {d.servicosVisiveis.filter((servico) => String(dia.data ?? "") >= servico.inicioMonitoramento || dia[servico.id] != null).map((servico) => {
-                    const indice = d.servicos.findIndex((item) => item.id === servico.id);
-                    const Icone = ICONES_SERVICO[indice] ?? IdCard;
                     const valor = dia[servico.id];
                     return (
                       <div key={servico.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-[11px]">
                         <dt className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-                          <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-transparent transition-colors ${CORES_SERVICO[indice] ?? CORES_SERVICO[0]}`}>
-                            <Icone className="h-3 w-3" aria-hidden="true" />
-                          </span>
+                          <IconeServico servicoId={servico.id} />
                           <span className="truncate" title={servico.nome}>{servico.nomeReduzido}</span>
                         </dt>
                         <dd className="font-semibold tabular-nums text-foreground">
@@ -305,7 +293,12 @@ export function Monitoramento() {
             <tbody>
               {d.porServico.map((p) => (
                 <tr key={p.servico.id} className="border-b border-border/60">
-                  <td className="py-2.5 pr-4">{p.servico.nome}</td>
+                  <td className="py-2.5 pr-4">
+                    <span className="flex items-center gap-2">
+                      <IconeServico servicoId={p.servico.id} />
+                      {p.servico.nome}
+                    </span>
+                  </td>
                   <td className="py-2.5 pr-4 whitespace-nowrap">{rotuloOrgao(p.servico.orgao)}</td>
                   <td className="py-2.5 pr-4 text-right tabular-nums">{fmtNum(p.total)}</td>
                   {!umDia && <td className="py-2.5 pr-4 text-right tabular-nums">{num(p.media, 2)}</td>}
