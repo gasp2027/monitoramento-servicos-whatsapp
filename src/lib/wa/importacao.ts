@@ -420,7 +420,12 @@ export function montarPrevia(
   const existentesPorImp = new Map<string, number>();
   const existentesIds = new Set<string>();
   for (const e of avaliacoesExistentes) {
-    if (e.id_resposta) existentesIds.add(e.id_resposta);
+    // Linha com ID de resposta só é reconhecida pelo ID: respostas diferentes podem ter o mesmo conteúdo
+    // (mesma nota, sem comentário) e não são duplicatas.
+    if (e.id_resposta) {
+      existentesIds.add(e.id_resposta);
+      continue;
+    }
     const k = impressao(e);
     existentesPorImp.set(k, (existentesPorImp.get(k) ?? 0) + 1);
   }

@@ -75,6 +75,14 @@ describe("Importação: não duplicar avaliações já existentes", () => {
     assert.equal(p.resumoAvaliacoes.jaExistentes, 0);
   });
 
+  test("resposta nova de conteúdo igual a outra que já tem ID no banco entra (não é duplicata)", () => {
+    const igual = { comentario: "", nota_canal: 10, nota_servico: 10 };
+    const nova = lida({ id_resposta: "41", ...igual });
+    const p = montarPrevia(word, planilha([nova]), servicos, [], [noBanco({ id_resposta: "40", ...igual })]);
+    assert.equal(p.avaliacoes.length, 1);
+    assert.equal(p.resumoAvaliacoes.jaExistentes, 0);
+  });
+
   test("o mesmo ID de resposta não entra duas vezes", () => {
     const a = lida({ id_resposta: "30" });
     const p = montarPrevia(word, planilha([a, a]), servicos, [], []);
