@@ -17,7 +17,9 @@ import {
 import * as XLSX from "xlsx";
 import { exportarHtml } from "@/lib/wa/exportar-html";
 import { Painel } from "@/components/wa/Graficos";
-import { TabelaResumo, type Foco } from "@/components/wa/TabelaResumo";
+import { TabelaOrgaos, TabelaResumo, type Foco } from "@/components/wa/TabelaResumo";
+import { CampoOrgao } from "@/components/wa/CampoOrgao";
+import { noOrgao, rotuloOrgao } from "@/lib/wa/orgaos";
 import {
   FAIXAS,
   atendimentosPorServicoDia,
@@ -115,6 +117,7 @@ export function Avaliacoes({
     atalho: modo === "avaliacoes" ? "30" : "inicio",
     dataInicio: DATA_INICIAL,
     dataFim: ultima,
+    orgao: "todos",
     servico: "todos",
     canal: "todos",
     faixa: "todas" as FaixaNota,
@@ -147,10 +150,26 @@ export function Avaliacoes({
   // A linha escolhida na tabela de resumo deixa de valer quando o recorte muda
   useEffect(() => setFoco(null), [filtros]);
 
-  const servicosNomes = useMemo(
-    () => [...new Set([...state.servicos.map((s) => s.nome), ...avaliacoesBase.map((a) => a.servico)])],
-    [state.servicos, avaliacoesBase],
+  // Serviços do órgão escolhido (todos, quando não há filtro de órgão); as avaliações são ligadas ao serviço pelo nome
+  const servicosEscopo = useMemo(
+    () => state.servicos.filter((s) => noOrgao(s, draft.orgao)),
+    [state.servicos, draft.orgao],
   );
+  // Serviços do órgão já aplicado (a tabela por serviço não lista os de outros órgãos)
+  const servicosEscopoAplicado = useMemo(
+    () => state.servicos.filter((s) => noOrgao(s, filtros.orgao)),
+    [state.servicos, filtros.orgao],
+  );
+  const orgaoPorNome = useMemo(() => new Map(state.servicos.map((s) => [s.nome, s.orgao] as const)), [state.servicos]);
+  const servicosNomes = useMemo(
+    () =>
+      draft.orgao === "todos"
+        ? [...new Set([...state.servicos.map((s) => s.nome), ...avaliacoesBase.map((a) => a.servico)])]
+        : servicosEscopo.map((s) => s.nome),
+    [state.servicos, avaliacoesBase, draft.orgao, servicosEscopo],
+  );
+  const noOrgaoFiltro = (a: { servico: string }) =>
+    filtros.orgao === "todos" || (orgaoPorNome.get(a.servico) ?? "") === filtros.orgao;
 
   function aplicarAtalho(id: string) {
     if (id === "custom") {
@@ -179,10 +198,12 @@ export function Avaliacoes({
           a.data >= filtros.dataInicio &&
           a.data <= filtros.dataFim &&
           (filtros.servico === "todos" || a.servico === filtros.servico) &&
+          noOrgaoFiltro(a) &&
           (filtros.canal === "todos" || a.canal === filtros.canal) &&
           naFaixa(a, filtros.faixa),
       ),
-    [filtros, avaliacoesBase],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filtros, avaliacoesBase, orgaoPorNome],
   );
 
   // Período imediatamente anterior, do mesmo tamanho, com os mesmos filtros de serviço, canal e faixa
@@ -194,11 +215,13 @@ export function Avaliacoes({
         a.data >= p.inicio &&
         a.data <= p.fim &&
         (filtros.servico === "todos" || a.servico === filtros.servico) &&
+        noOrgaoFiltro(a) &&
         (filtros.canal === "todos" || a.canal === filtros.canal) &&
         naFaixa(a, filtros.faixa),
     );
     return { ...p, resumo: resumir(dele, comentarioValidoParaAnalise) };
-  }, [comparar, filtros, avaliacoesBase]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comparar, filtros, avaliacoesBase, orgaoPorNome]);
   const atualResumo = useMemo(() => resumir(lista, comentarioValidoParaAnalise), [lista]);
 
   // Taxa de avaliação: avaliações do recorte ÷ atendimentos do mesmo serviço e período
@@ -206,7 +229,13 @@ export function Avaliacoes({
     () => atendimentosPorServicoDia(state.registros, state.servicos),
     [state.registros, state.servicos],
   );
-  const servicoSel = filtros.servico === "todos" ? undefined : filtros.servico;
+  // Um serviço, os serviços do órgão escolhido ou todos
+  const servicoSel: string | string[] | undefined =
+    filtros.servico !== "todos"
+      ? filtros.servico
+      : filtros.orgao !== "todos"
+        ? state.servicos.filter((s) => s.orgao === filtros.orgao).map((s) => s.nome)
+        : undefined;
   const atendPeriodo = somarAtendimentos(atendimentos, filtros.dataInicio, filtros.dataFim, servicoSel);
   const taxa = taxaAvaliacao(lista.length, atendPeriodo);
   const taxaAnterior = anterior
@@ -340,12 +369,13 @@ export function Avaliacoes({
 
   const nomeServicoFiltro =
     filtros.servico === "todos" ? "Todos os serviços" : filtros.servico;
+  const nomeOrgaoFiltro = filtros.orgao === "todos" ? "" : ` • Órgão: ${rotuloOrgao(filtros.orgao)}`;
   const nomeCanalFiltro = filtros.canal === "todos" ? "Todos os canais" : filtros.canal;
   const nomeSentimentoFiltro =
     sentimentoFiltro === "todos" ? "Todos" : (ROTULO_SENT[sentimentoFiltro] ?? "Todos");
   const resumoRecorte = `Período de ${fmtData(filtros.dataInicio)} a ${fmtData(
     filtros.dataFim,
-  )} • Serviço: ${nomeServicoFiltro} • Canal: ${nomeCanalFiltro} • Sentimento: ${nomeSentimentoFiltro}${
+  )}${nomeOrgaoFiltro} • Serviço: ${nomeServicoFiltro} • Canal: ${nomeCanalFiltro} • Sentimento: ${nomeSentimentoFiltro}${
     filtros.faixa === "todas" ? "" : ` • Nota: ${FAIXAS.find((f) => f.id === filtros.faixa)?.rotulo}`
   }`;
 
@@ -450,7 +480,7 @@ export function Avaliacoes({
           ))}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div>
             <label className="mb-1 block text-xs text-muted-foreground" htmlFor="a-inicio">
               Data inicial
@@ -487,6 +517,21 @@ export function Avaliacoes({
               }}
             />
           </div>
+          <CampoOrgao
+            id="a-orgao"
+            className={campo}
+            servicos={state.servicos}
+            value={draft.orgao}
+            onChange={(v) => {
+              // Em cascata: trocar o órgão limpa o serviço escolhido se ele não for desse órgão
+              const servicoOk =
+                draft.servico === "todos" ||
+                state.servicos.some((s) => s.nome === draft.servico && noOrgao(s, v));
+              const novo = { ...draft, orgao: v, servico: servicoOk ? draft.servico : "todos" };
+              setDraft(novo);
+              setFiltros(novo);
+            }}
+          />
           <div>
             <label className="mb-1 block text-xs text-muted-foreground" htmlFor="a-servico">
               Serviço
@@ -555,6 +600,7 @@ export function Avaliacoes({
                 atalho: "inicio",
                 dataInicio: primeira,
                 dataFim: ultima,
+                orgao: "todos",
                 servico: "todos",
                 canal: "todos",
                 faixa: "todas" as FaixaNota,
@@ -592,7 +638,8 @@ export function Avaliacoes({
       {modo === "avaliacoes" && (<>
       <Painel titulo="Indicadores das avaliações">
         <p className="text-sm text-muted-foreground">
-          Período de {fmtData(filtros.dataInicio)} a {fmtData(filtros.dataFim)} • Serviço:{" "}
+          Período de {fmtData(filtros.dataInicio)} a {fmtData(filtros.dataFim)}
+          {filtros.orgao === "todos" ? "" : ` • Órgão: ${rotuloOrgao(filtros.orgao)}`} • Serviço:{" "}
           {filtros.servico === "todos" ? "Todos os serviços" : filtros.servico} • Canal: WhatsApp
 
         </p>
@@ -663,10 +710,19 @@ export function Avaliacoes({
         )}
       </Painel>
 
-      <TabelaResumo
+      <TabelaOrgaos
         variante="notas"
         lista={lista}
         servicos={state.servicos}
+        dataInicio={filtros.dataInicio}
+        dataFim={filtros.dataFim}
+        atendimentos={atendimentos}
+      />
+
+      <TabelaResumo
+        variante="notas"
+        lista={lista}
+        servicos={servicosEscopoAplicado}
         dias={dias}
         dataInicio={filtros.dataInicio}
         dataFim={filtros.dataFim}
@@ -769,10 +825,12 @@ export function Avaliacoes({
         </div>
       </Painel>
 
+      <TabelaOrgaos variante="comentarios" lista={lista} servicos={state.servicos} dataFim={filtros.dataFim} />
+
       <TabelaResumo
         variante="comentarios"
         lista={lista}
-        servicos={state.servicos}
+        servicos={servicosEscopoAplicado}
         dias={dias}
         dataFim={filtros.dataFim}
         servicoFiltro={filtros.servico}

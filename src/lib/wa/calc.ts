@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useAppState } from "./store";
+import { noOrgao } from "./orgaos";
 import { DATA_INICIAL, type AppState, type Registro, type Servico } from "./types";
 
 export const fmtData = (iso: string) => {
@@ -102,6 +103,13 @@ export interface Derived {
     participacao: number;
     totalAnterior: number;
   }>;
+  porOrgao: Array<{
+    orgao: string;
+    servicos: number;
+    total: number;
+    media: number;
+    participacao: number;
+  }>;
   quantidade: (data: string, servicoId: string) => number | null;
   temAusencia: boolean;
 }
@@ -113,6 +121,7 @@ export function computeDerived(state: AppState): Derived {
   const ordenados = [...servicos].sort((a, b) => a.ordem - b.ordem);
   const servicosVisiveis = ordenados.filter((s) => {
     if (filtros.servicoId !== "todos" && s.id !== filtros.servicoId) return false;
+    if (!noOrgao(s, filtros.orgao)) return false;
     if (filtros.situacaoServico !== "todas" && s.situacao !== filtros.situacaoServico)
       return false;
     return true;
@@ -204,6 +213,22 @@ export function computeDerived(state: AppState): Derived {
     })
     .sort((a, b) => b.total - a.total);
 
+  const porOrgao = [...new Set(servicosVisiveis.map((s) => s.orgao))]
+    .map((orgao) => {
+      const ids = new Set(servicosVisiveis.filter((s) => s.orgao === orgao).map((s) => s.id));
+      const regs = registrosFiltrados.filter((r) => ids.has(r.servicoId));
+      const total = regs.reduce((a, r) => a + r.quantidade, 0);
+      const dias = new Set(regs.map((r) => r.data)).size;
+      return {
+        orgao,
+        servicos: ids.size,
+        total,
+        media: dias ? total / dias : 0,
+        participacao: totalPeriodo ? (total / totalPeriodo) * 100 : 0,
+      };
+    })
+    .sort((a, b) => b.total - a.total);
+
   const ausenciaServico = datasComRegistro.some((d) =>
     servicosVisiveis.some((s) => quantidade(d, s.id) === null),
   );
@@ -225,6 +250,7 @@ export function computeDerived(state: AppState): Derived {
     serieDiariaPorServico,
     serieAcumulada,
     porServico,
+    porOrgao,
     quantidade,
     temAusencia: datasSemLancamento.length > 0 || ausenciaServico,
   };

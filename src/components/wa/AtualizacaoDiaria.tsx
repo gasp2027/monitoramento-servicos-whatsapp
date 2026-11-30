@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { ORGAOS } from "@/lib/wa/orgaos";
 import { toast } from "sonner";
 import { CheckCircle2, FileSpreadsheet, Loader2, TriangleAlert } from "lucide-react";
 import * as XLSX from "xlsx";
@@ -51,6 +52,9 @@ export function AtualizacaoDiaria() {
   const [criar, setCriar] = useState<Record<string, boolean>>({});
   const [concluido, setConcluido] = useState<Record<string, number> | null>(null);
   const [vinculos, setVinculos] = useState<Record<string, string>>({});
+  // Órgão de cada serviço novo a cadastrar (obrigatório); "outro" libera o campo de texto
+  const [orgaosNovos, setOrgaosNovos] = useState<Record<string, string>>({});
+  const [outroOrgao, setOutroOrgao] = useState<Record<string, boolean>>({});
   const entrada = useRef<Entrada | null>(null);
 
   function aplicar(pr: Previa) {
@@ -143,6 +147,11 @@ export function AtualizacaoDiaria() {
 
   async function confirmar() {
     if (!previa) return;
+    const semOrgao = previa.novosServicos.filter((n) => criar[n.chave] && !(orgaosNovos[n.chave] ?? "").trim());
+    if (semOrgao.length) {
+      toast.error(`Escolha o órgão de: ${semOrgao.map((n) => n.nome).join("; ")}.`);
+      return;
+    }
     setGravando(true);
     try {
       const novosAtivos = previa.novosServicos.filter((n) => criar[n.chave]);
@@ -181,6 +190,7 @@ export function AtualizacaoDiaria() {
             id: n.id,
             nome: n.nome,
             nome_reduzido: n.nome,
+            orgao: (orgaosNovos[n.chave] ?? "").trim(),
             inicio_monitoramento: n.inicio,
             id_externo: n.id_externo,
           })),
@@ -328,6 +338,37 @@ export function AtualizacaoDiaria() {
                     Cadastrar “{n.nome}” a partir de {fmtData(n.inicio)}
                     {n.id_externo ? ` (ID ${n.id_externo})` : ""}
                   </label>
+                  {criar[n.chave] && (
+                    <div className="ml-6 mt-1 flex flex-wrap items-center gap-2 text-xs">
+                      <label htmlFor={`org-${n.chave}`}>Órgão responsável (obrigatório):</label>
+                      <select
+                        id={`org-${n.chave}`}
+                        className="rounded border border-input bg-card px-2 py-1"
+                        value={outroOrgao[n.chave] ? "__outro" : (orgaosNovos[n.chave] ?? "")}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setOutroOrgao({ ...outroOrgao, [n.chave]: v === "__outro" });
+                          setOrgaosNovos({ ...orgaosNovos, [n.chave]: v === "__outro" ? "" : v });
+                        }}
+                      >
+                        <option value="">Escolha o órgão…</option>
+                        {ORGAOS.map((o) => (
+                          <option key={o} value={o}>
+                            {o}
+                          </option>
+                        ))}
+                        <option value="__outro">Outro órgão (digitar)…</option>
+                      </select>
+                      {outroOrgao[n.chave] && (
+                        <input
+                          className="min-w-64 rounded border border-input bg-card px-2 py-1"
+                          placeholder="Nome do órgão (SIGLA)"
+                          value={orgaosNovos[n.chave] ?? ""}
+                          onChange={(e) => setOrgaosNovos({ ...orgaosNovos, [n.chave]: e.target.value })}
+                        />
+                      )}
+                    </div>
+                  )}
                   {n.parecido && (
                     <p className="ml-6 mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--sent-neg)]">
                       <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" /> Parece o mesmo serviço que “{n.parecido.nome}”.

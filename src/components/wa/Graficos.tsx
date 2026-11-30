@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { SEP_QTD_PCT, corServico, fmtNum, fmtPct, fmtQtdPct } from "@/lib/wa/calc";
 import type { Derived } from "@/lib/wa/calc";
+import { rotuloOrgao } from "@/lib/wa/orgaos";
 
 export function Painel({
   titulo,
@@ -156,6 +157,38 @@ export function GraficoAcumulado({
             />
           )}
         </LineChart>
+      </ResponsiveContainer>
+    </Painel>
+  );
+}
+
+const CORES_ORGAO = ["#2F6B63", "#B3862F", "#9B4A3D", "#14282A", "#6B7F5E", "#7A5C8E", "#4A7FA7"];
+
+export function GraficoRankingOrgaos({ d }: { d: Derived }) {
+  const data = d.porOrgao.map((p) => ({
+    nome: rotuloOrgao(p.orgao),
+    total: p.total,
+    participacao: p.participacao,
+  }));
+  return (
+    <Painel titulo="Ranking dos órgãos no período">
+      <ResponsiveContainer width="100%" height={Math.max(220, data.length * 60)}>
+        <BarChart data={data} layout="vertical" margin={{ left: 24 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+          <XAxis type="number" allowDecimals={false} tick={eixo} />
+          <YAxis type="category" dataKey="nome" width={110} tick={eixo} />
+          <Tooltip
+            formatter={(v, _n, item) => [
+              fmtQtdPct(Number(v), Number((item.payload as { participacao: number }).participacao)),
+              "Execuções",
+            ]}
+          />
+          <Bar dataKey="total" radius={[0, 6, 6, 0]} label={{ position: "right", fontSize: 12 }}>
+            {data.map((row, i) => (
+              <Cell key={row.nome} fill={CORES_ORGAO[i % CORES_ORGAO.length]} />
+            ))}
+          </Bar>
+        </BarChart>
       </ResponsiveContainer>
     </Painel>
   );

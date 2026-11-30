@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Fragment, useMemo, useState } from "react";
 import { Painel } from "@/components/wa/Graficos";
+import { CampoOrgao } from "@/components/wa/CampoOrgao";
+import { noOrgao, rotuloOrgao } from "@/lib/wa/orgaos";
 import { useAppState } from "@/lib/wa/store";
 import { addDays, fmtData, fmtNum } from "@/lib/wa/calc";
 import { DATA_INICIAL } from "@/lib/wa/types";
@@ -44,6 +46,7 @@ export function RegistrosDiarios() {
     atalho: "inicio",
     dataInicio: DATA_INICIAL,
     dataFim: "9999-12-31",
+    orgao: "todos",
     servicoId: "todos",
   });
   const [draft, setDraft] = useState(filtros);
@@ -70,12 +73,19 @@ export function RegistrosDiarios() {
     return m;
   }, [state.servicos]);
 
+  const orgaoPorServico = useMemo(
+    () => new Map(state.servicos.map((s) => [s.id, s.orgao] as const)),
+    [state.servicos],
+  );
+
   const grupos = useMemo(() => {
     const filtrados = ativos.filter(
       (r) =>
         r.data >= filtros.dataInicio &&
         r.data <= filtros.dataFim &&
-        (filtros.servicoId === "todos" || r.servicoId === filtros.servicoId),
+        (filtros.servicoId === "todos" || r.servicoId === filtros.servicoId) &&
+        (filtros.orgao === "todos" ||
+          (orgaoPorServico.get(r.servicoId) ?? "") === filtros.orgao),
     );
     const porData = new Map<string, typeof filtrados>();
     for (const r of filtrados) {
@@ -92,7 +102,7 @@ export function RegistrosDiarios() {
         ),
         total: lista.reduce((acc, r) => acc + r.quantidade, 0),
       }));
-  }, [ativos, filtros, ordemServico]);
+  }, [ativos, filtros, ordemServico, orgaoPorServico]);
 
   const totalGeral = grupos.reduce((acc, g) => acc + g.total, 0);
   const campo = "w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground";
@@ -120,7 +130,7 @@ export function RegistrosDiarios() {
           ))}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label className="mb-1 block text-xs text-muted-foreground" htmlFor="r-inicio">
               Data inicial
@@ -157,6 +167,21 @@ export function RegistrosDiarios() {
               }}
             />
           </div>
+          <CampoOrgao
+            id="r-orgao"
+            className={campo}
+            servicos={state.servicos}
+            value={draft.orgao}
+            onChange={(v) => {
+              // Em cascata: trocar o órgão limpa o serviço escolhido se ele não for desse órgão
+              const servicoOk =
+                draft.servicoId === "todos" ||
+                state.servicos.some((s) => s.id === draft.servicoId && noOrgao(s, v));
+              const novo = { ...draft, orgao: v, servicoId: servicoOk ? draft.servicoId : "todos" };
+              setDraft(novo);
+              setFiltrosLocal({ ...novo, dataFim: novo.dataFim === "9999-12-31" ? ultima : novo.dataFim });
+            }}
+          />
           <div>
             <label className="mb-1 block text-xs text-muted-foreground" htmlFor="r-servico">
               Serviço
@@ -172,11 +197,13 @@ export function RegistrosDiarios() {
               }}
             >
               <option value="todos">Todos os serviços</option>
-              {state.servicos.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.nomeReduzido}
-                </option>
-              ))}
+              {state.servicos
+                .filter((s) => noOrgao(s, draft.orgao))
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nomeReduzido}
+                  </option>
+                ))}
             </select>
           </div>
         </div>
@@ -199,6 +226,7 @@ export function RegistrosDiarios() {
                 atalho: "inicio",
                 dataInicio: DATA_INICIAL,
                 dataFim: "9999-12-31",
+                orgao: "todos",
                 servicoId: "todos",
               };
               setDraft(limpo);
@@ -221,6 +249,7 @@ export function RegistrosDiarios() {
               <tr className="border-b border-border text-left text-xs uppercase text-muted-foreground">
                 <th className="py-2 pr-3">Data</th>
                 <th className="py-2 pr-3">Serviço</th>
+                <th className="py-2 pr-3">Órgão</th>
                 <th className="py-2 pr-3 text-right">Quantidade</th>
               </tr>
             </thead>
@@ -233,19 +262,23 @@ export function RegistrosDiarios() {
                       <td className="py-2 pr-3">
                         {state.servicos.find((s) => s.id === r.servicoId)?.nome ?? r.servicoId}
                       </td>
+                      <td className="py-2 pr-3 whitespace-nowrap">
+                        {rotuloOrgao(orgaoPorServico.get(r.servicoId) ?? "")}
+                      </td>
                       <td className="py-2 pr-3 text-right tabular-nums">{fmtNum(r.quantidade)}</td>
                     </tr>
                   ))}
                   <tr className="border-b-2 border-border bg-secondary/50 font-semibold">
                     <td className="py-2 pr-3 whitespace-nowrap">{fmtData(g.data)}</td>
                     <td className="py-2 pr-3 uppercase text-xs tracking-wide">Total do dia</td>
+                    <td className="py-2 pr-3" />
                     <td className="py-2 pr-3 text-right tabular-nums">{fmtNum(g.total)}</td>
                   </tr>
                 </Fragment>
               ))}
               {grupos.length === 0 && (
                 <tr>
-                  <td colSpan={3} className="py-6 text-center text-muted-foreground">
+                  <td colSpan={4} className="py-6 text-center text-muted-foreground">
                     Nenhum registro encontrado para os filtros selecionados.
                   </td>
                 </tr>
@@ -254,7 +287,7 @@ export function RegistrosDiarios() {
             {grupos.length > 0 && (
               <tfoot>
                 <tr className="font-semibold">
-                  <td className="py-3 pr-3 uppercase text-xs tracking-wide" colSpan={2}>
+                  <td className="py-3 pr-3 uppercase text-xs tracking-wide" colSpan={3}>
                     Total do período
                   </td>
                   <td className="py-3 pr-3 text-right tabular-nums">{fmtNum(totalGeral)}</td>

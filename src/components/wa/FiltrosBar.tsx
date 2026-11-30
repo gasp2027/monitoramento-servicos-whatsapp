@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { setFiltros, useAppState } from "@/lib/wa/store";
+import { CampoOrgao } from "@/components/wa/CampoOrgao";
+import { noOrgao, rotuloOrgao } from "@/lib/wa/orgaos";
 import { addDays, computeDerived } from "@/lib/wa/calc";
 import { DATA_INICIAL, type Filtros } from "@/lib/wa/types";
 
@@ -35,7 +37,7 @@ export function FiltrosBar() {
     if (id === "7") inicio = addDays(ultima, -6);
     if (id === "30") inicio = addDays(ultima, -29);
     if (inicio < DATA_INICIAL) inicio = DATA_INICIAL;
-    setFiltros({ atalho: id, dataInicio: inicio, dataFim: fim, servicoId: draft.servicoId });
+    setFiltros({ atalho: id, dataInicio: inicio, dataFim: fim, orgao: draft.orgao, servicoId: draft.servicoId });
   };
 
 
@@ -64,7 +66,7 @@ export function FiltrosBar() {
         ))}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label className="mb-1 block text-xs text-muted-foreground" htmlFor="f-inicio">
             Data inicial
@@ -99,6 +101,21 @@ export function FiltrosBar() {
             }}
           />
         </div>
+        <CampoOrgao
+          id="f-orgao"
+          className={campo}
+          servicos={state.servicos}
+          value={draft.orgao}
+          onChange={(v) => {
+            // Em cascata: trocar o órgão limpa o serviço escolhido se ele não for desse órgão
+            const servicoOk =
+              draft.servicoId === "todos" ||
+              state.servicos.some((s) => s.id === draft.servicoId && noOrgao(s, v));
+            const novo = { orgao: v, servicoId: servicoOk ? draft.servicoId : "todos" };
+            setDraft({ ...draft, ...novo });
+            setFiltros(novo);
+          }}
+        />
         <div>
           <label className="mb-1 block text-xs text-muted-foreground" htmlFor="f-servico">
             Serviço
@@ -114,11 +131,13 @@ export function FiltrosBar() {
             }}
           >
             <option value="todos">Todos os serviços</option>
-            {state.servicos.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.nomeReduzido}
-              </option>
-            ))}
+            {state.servicos
+              .filter((s) => noOrgao(s, draft.orgao))
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.nomeReduzido}
+                </option>
+              ))}
           </select>
         </div>
 
@@ -137,6 +156,7 @@ export function FiltrosBar() {
               atalho: "inicio",
               dataInicio: DATA_INICIAL,
               dataFim: ultima,
+              orgao: "todos",
               servicoId: "todos",
               situacaoServico: "todas",
               origem: "todas",
@@ -152,8 +172,9 @@ export function FiltrosBar() {
 }
 
 export function resumoFiltros(f: Filtros, nomeServico: string) {
+  const orgao = f.orgao === "todos" ? "" : ` • Órgão: ${rotuloOrgao(f.orgao)}`;
   return `Período de ${f.dataInicio.split("-").reverse().join("/")} a ${f.dataFim
     .split("-")
     .reverse()
-    .join("/")} • Serviço: ${nomeServico}`;
+    .join("/")}${orgao} • Serviço: ${nomeServico}`;
 }

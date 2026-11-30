@@ -21,6 +21,7 @@ function initialState(): AppState {
       atalho: "inicio",
       dataInicio: DATA_INICIAL,
       dataFim: DATA_INICIAL,
+      orgao: "todos",
       servicoId: "todos",
       situacaoServico: "todas",
       origem: "todas",

@@ -62,6 +62,7 @@ export interface Filtros {
   atalho: string;
   dataInicio: string;
   dataFim: string;
+  orgao: string; // "todos" | nome do órgão
   servicoId: string; // "todos" | id
   situacaoServico: string; // "todas" | Situacao
   origem: string; // "todas" | Origem

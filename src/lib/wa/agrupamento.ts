@@ -156,19 +156,46 @@ export function atendimentosPorServicoDia(
   return out;
 }
 
-/** Soma dos atendimentos entre duas datas (inclusive), de um serviço ou de todos. */
+/** Soma dos atendimentos entre duas datas (inclusive), de um serviço, de uma lista de serviços ou de todos. */
 export function somarAtendimentos(
   mapa: Map<string, Map<string, number>>,
   inicio: string,
   fim: string,
-  servico?: string,
+  servico?: string | string[],
 ): number {
   let total = 0;
+  const so = Array.isArray(servico) ? new Set(servico) : servico ? new Set([servico]) : null;
   for (const [nome, dias] of mapa) {
-    if (servico && nome !== servico) continue;
+    if (so && !so.has(nome)) continue;
     for (const [data, qtd] of dias) if (data >= inicio && data <= fim) total += qtd;
   }
   return total;
+}
+
+export interface OrgaoLinha {
+  orgao: string;
+  total: Resumo;
+}
+
+/**
+ * Resumo das avaliações por órgão do serviço, do que tem mais avaliações para o que tem menos.
+ * Serviço sem órgão cadastrado (ou fora do cadastro) fica em "" e vai ao fim.
+ */
+export function agruparPorOrgao(
+  lista: Avaliacao[],
+  orgaoPorServico: Map<string, string>,
+  comentarioValido: (a: Avaliacao) => boolean,
+): OrgaoLinha[] {
+  const grupos = new Map<string, Avaliacao[]>();
+  for (const a of lista) {
+    const o = orgaoPorServico.get(a.servico) ?? "";
+    const g = grupos.get(o) ?? [];
+    g.push(a);
+    grupos.set(o, g);
+  }
+  return [...grupos.entries()]
+    .map(([orgao, itens]) => ({ orgao, total: resumir(itens, comentarioValido) }))
+    .sort((x, y) => (x.orgao === "" ? 1 : y.orgao === "" ? -1 : y.total.n - x.total.n));
 }
 
 /** Avaliações como % dos atendimentos; nulo quando não há atendimentos para comparar. */

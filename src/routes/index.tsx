@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { exportarHtml } from "@/lib/wa/exportar-html";
 import * as XLSX from "xlsx";
 import { FiltrosBar, resumoFiltros } from "@/components/wa/FiltrosBar";
-import { GraficoEvolucaoDiaria, GraficoRanking, Painel } from "@/components/wa/Graficos";
+import { GraficoEvolucaoDiaria, GraficoRanking, GraficoRankingOrgaos, Painel } from "@/components/wa/Graficos";
+import { rotuloOrgao } from "@/lib/wa/orgaos";
 import { Button } from "@/components/ui/button";
 import { setFiltros } from "@/lib/wa/store";
 import { fmtData, fmtDataCurta, fmtNum, fmtPct, useDerived, type Derived } from "@/lib/wa/calc";
@@ -177,15 +178,17 @@ export function Monitoramento() {
       "Detalhamento diário",
     );
 
-    const cab2 = ["Serviço", "Total no período", ...(umDia ? [] : ["Média diária"]), "Participação (%)"];
+    const cab2 = ["Serviço", "Órgão", "Total no período", ...(umDia ? [] : ["Média diária"]), "Participação (%)"];
     const linhas2 = d.porServico.map((p) => [
       p.servico.nome,
+      rotuloOrgao(p.servico.orgao),
       p.total,
       ...(umDia ? [] : [Number(p.media.toFixed(2))]),
       Number(p.participacao.toFixed(1)),
     ]);
     linhas2.push([
       "TOTAL GERAL",
+      "",
       d.totalPeriodo,
       ...(umDia ? [] : [Number(d.mediaDiaria.toFixed(2))]),
       d.totalPeriodo ? 100 : 0,
@@ -195,6 +198,18 @@ export function Monitoramento() {
       XLSX.utils.aoa_to_sheet([cab2, ...linhas2]),
       "Consolidado por serviço",
     );
+
+    if (d.porOrgao.length > 1) {
+      const cab3 = ["Órgão", "Serviços", "Total no período", ...(umDia ? [] : ["Média diária"]), "Participação (%)"];
+      const linhas3 = d.porOrgao.map((p) => [
+        p.orgao || "Sem órgão",
+        p.servicos,
+        p.total,
+        ...(umDia ? [] : [Number(p.media.toFixed(2))]),
+        Number(p.participacao.toFixed(1)),
+      ]);
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([cab3, ...linhas3]), "Consolidado por órgão");
+    }
 
     XLSX.writeFile(wb, `monitoramento-servicos-whatsapp-${state.filtros.dataInicio}-a-${state.filtros.dataFim}.xlsx`);
   }
@@ -244,6 +259,36 @@ export function Monitoramento() {
       <GraficoEvolucaoDiaria d={d} />
       <AtendimentosDiarios d={d} inicio={state.filtros.dataInicio} fim={state.filtros.dataFim} />
       <GraficoRanking d={d} />
+      {d.porOrgao.length > 1 && <GraficoRankingOrgaos d={d} />}
+
+      {d.porOrgao.length > 1 && (
+        <Painel titulo="Consolidado por órgão">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs uppercase text-muted-foreground">
+                  <th className="py-2 pr-4">Órgão</th>
+                  <th className="py-2 pr-4 text-right">Serviços</th>
+                  <th className="py-2 pr-4 text-right">Total no período</th>
+                  {!umDia && <th className="py-2 pr-4 text-right">Média diária</th>}
+                  <th className="py-2 pr-4 text-right">Participação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.porOrgao.map((p) => (
+                  <tr key={p.orgao} className="border-b border-border/60">
+                    <td className="py-2.5 pr-4">{p.orgao || "Sem órgão"}</td>
+                    <td className="py-2.5 pr-4 text-right tabular-nums">{fmtNum(p.servicos)}</td>
+                    <td className="py-2.5 pr-4 text-right tabular-nums">{fmtNum(p.total)}</td>
+                    {!umDia && <td className="py-2.5 pr-4 text-right tabular-nums">{num(p.media, 2)}</td>}
+                    <td className="py-2.5 pr-4 text-right tabular-nums">{fmtPct(p.participacao)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Painel>
+      )}
 
       <Painel titulo="Consolidado por serviço">
         <div className="overflow-x-auto">
@@ -251,6 +296,7 @@ export function Monitoramento() {
             <thead>
               <tr className="border-b border-border text-left text-xs uppercase text-muted-foreground">
                 <th className="py-2 pr-4">Serviço</th>
+                <th className="py-2 pr-4">Órgão</th>
                 <th className="py-2 pr-4 text-right">Total no período</th>
                 {!umDia && <th className="py-2 pr-4 text-right">Média diária</th>}
                 <th className="py-2 pr-4 text-right">Participação</th>
@@ -260,6 +306,7 @@ export function Monitoramento() {
               {d.porServico.map((p) => (
                 <tr key={p.servico.id} className="border-b border-border/60">
                   <td className="py-2.5 pr-4">{p.servico.nome}</td>
+                  <td className="py-2.5 pr-4 whitespace-nowrap">{rotuloOrgao(p.servico.orgao)}</td>
                   <td className="py-2.5 pr-4 text-right tabular-nums">{fmtNum(p.total)}</td>
                   {!umDia && <td className="py-2.5 pr-4 text-right tabular-nums">{num(p.media, 2)}</td>}
                   <td className="py-2.5 pr-4 text-right tabular-nums">{fmtPct(p.participacao)}</td>
@@ -267,6 +314,7 @@ export function Monitoramento() {
               ))}
               <tr className="border-t-2 border-border bg-secondary font-semibold">
                 <td className="py-2.5 pr-4">TOTAL GERAL</td>
+                <td className="py-2.5 pr-4" />
                 <td className="py-2.5 pr-4 text-right tabular-nums">{fmtNum(d.totalPeriodo)}</td>
                 {!umDia && <td className="py-2.5 pr-4 text-right tabular-nums">{num(d.mediaDiaria, 2)}</td>}
                 <td className="py-2.5 pr-4 text-right tabular-nums">

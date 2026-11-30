@@ -1,6 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  agruparPorOrgao,
   agruparPorDia,
   agruparPorServico,
   atendimentosPorServicoDia,
@@ -139,6 +140,29 @@ describe("atendimentos e taxa de avaliação", () => {
   test("taxa: avaliações sobre atendimentos; sem atendimentos não há taxa", () => {
     assert.equal(taxaAvaliacao(50, 1000), 5);
     assert.equal(taxaAvaliacao(3, 0), null);
+  });
+});
+
+describe("órgãos", () => {
+  const orgaos = new Map([
+    ["CIN", "DGPC"],
+    ["Matrícula", "SEDUC"],
+  ]);
+  const lista = [av({}), av({}), av({ servico: "Matrícula", notaServico: 4 }), av({ servico: "Sem cadastro" })];
+  test("agrupa por órgão, do mais avaliado ao menos; sem órgão vai ao fim", () => {
+    const g = agruparPorOrgao(lista, orgaos, valido);
+    assert.deepEqual(g.map((x) => [x.orgao, x.total.n]), [["DGPC", 2], ["SEDUC", 1], ["", 1]]);
+    assert.equal(g[1]!.total.notaServico, 4);
+  });
+  test("somar atendimentos de uma lista de serviços", () => {
+    const mapa = new Map([
+      ["CIN", new Map([["2026-11-26", 100]])],
+      ["Matrícula", new Map([["2026-11-26", 20]])],
+      ["Outro", new Map([["2026-11-26", 5]])],
+    ]);
+    assert.equal(somarAtendimentos(mapa, "2026-11-26", "2026-11-26", ["CIN", "Matrícula"]), 120);
+    assert.equal(somarAtendimentos(mapa, "2026-11-26", "2026-11-26"), 125);
+    assert.equal(somarAtendimentos(mapa, "2026-11-26", "2026-11-26", []), 0);
   });
 });
 
