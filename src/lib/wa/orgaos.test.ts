@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { ORGAOS, noOrgao, orgaosDosServicos, rotuloOrgao, siglaOrgao } from "./orgaos.ts";
+import { ORGAOS, montarOrgao, noOrgao, orgaoNoFormato, orgaosDosServicos, rotuloOrgao, siglaOrgao } from "./orgaos.ts";
 
 describe("siglaOrgao", () => {
   test("pega a sigla entre parênteses no fim do nome", () => {
@@ -16,6 +16,27 @@ describe("siglaOrgao", () => {
   test("rótulo de serviço sem órgão", () => {
     assert.equal(rotuloOrgao(""), "Sem órgão");
     assert.equal(rotuloOrgao("Departamento Estadual de Trânsito (DETRAN)"), "DETRAN");
+  });
+});
+
+describe("montarOrgao", () => {
+  test("monta Nome (SIGLA)", () => {
+    assert.deepEqual(montarOrgao("Saneamento de Goiás S.A.", "saneago"), { valor: "Saneamento de Goiás S.A. (SANEAGO)", erro: null });
+  });
+  test("não duplica quando o usuário cola 'SIGLA - Nome' ou já inclui (SIGLA)", () => {
+    assert.equal(montarOrgao("SANEAGO - Saneamento de Goiás S.A.", "SANEAGO").valor, "Saneamento de Goiás S.A. (SANEAGO)");
+    assert.equal(montarOrgao("Saneamento de Goiás S.A. (SANEAGO)", "SANEAGO").valor, "Saneamento de Goiás S.A. (SANEAGO)");
+  });
+  test("recusa sigla inválida ou nome vazio/igual à sigla", () => {
+    assert.ok(montarOrgao("Saneamento", "").erro);
+    assert.ok(montarOrgao("Saneamento", "SANE AGO").erro);
+    assert.ok(montarOrgao("", "SES").erro);
+    assert.ok(montarOrgao("SES", "SES").erro);
+  });
+  test("orgaoNoFormato", () => {
+    assert.ok(orgaoNoFormato("Secretaria de Estado da Saúde (SES)"));
+    assert.ok(!orgaoNoFormato("SANEAGO - Saneamento de Goiás S.A."));
+    assert.ok(!orgaoNoFormato(""));
   });
 });
 

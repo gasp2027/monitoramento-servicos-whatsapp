@@ -26,7 +26,7 @@ export function CampoOrgao({
         <option value="todos">Todos os órgãos</option>
         {orgaosDosServicos(servicos).map((o) => (
           <option key={o} value={o}>
-            {rotuloOrgao(o)} — {o.replace(/\s*\([^()]+\)\s*$/, "")}
+            {rotuloOrgao(o) === o ? o : `${rotuloOrgao(o)} — ${o.replace(/\s*\([^()]+\)\s*$/, "")}`}
           </option>
         ))}
       </select>

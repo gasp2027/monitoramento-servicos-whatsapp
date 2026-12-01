@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ORGAOS } from "@/lib/wa/orgaos";
+import { ORGAOS, montarOrgao, orgaoNoFormato } from "@/lib/wa/orgaos";
 import { toast } from "sonner";
 import { CheckCircle2, FileSpreadsheet, Loader2, TriangleAlert } from "lucide-react";
 import * as XLSX from "xlsx";
@@ -55,7 +55,16 @@ export function AtualizacaoDiaria() {
   // Órgão de cada serviço novo a cadastrar (obrigatório); "outro" libera o campo de texto
   const [orgaosNovos, setOrgaosNovos] = useState<Record<string, string>>({});
   const [outroOrgao, setOutroOrgao] = useState<Record<string, boolean>>({});
+  const [outroNome, setOutroNome] = useState<Record<string, string>>({});
+  const [outroSigla, setOutroSigla] = useState<Record<string, string>>({});
   const entrada = useRef<Entrada | null>(null);
+
+  // "Outro órgão": nome e sigla separados; só vale (e só é gravado) no formato "Nome (SIGLA)"
+  function atualizarOutro(chave: string, nome: string, sigla: string) {
+    setOutroNome((p) => ({ ...p, [chave]: nome }));
+    setOutroSigla((p) => ({ ...p, [chave]: sigla }));
+    setOrgaosNovos((p) => ({ ...p, [chave]: montarOrgao(nome, sigla).valor }));
+  }
 
   function aplicar(pr: Previa) {
     setPrevia(pr);
@@ -147,9 +156,9 @@ export function AtualizacaoDiaria() {
 
   async function confirmar() {
     if (!previa) return;
-    const semOrgao = previa.novosServicos.filter((n) => criar[n.chave] && !(orgaosNovos[n.chave] ?? "").trim());
+    const semOrgao = previa.novosServicos.filter((n) => criar[n.chave] && !orgaoNoFormato(orgaosNovos[n.chave] ?? ""));
     if (semOrgao.length) {
-      toast.error(`Escolha o órgão de: ${semOrgao.map((n) => n.nome).join("; ")}.`);
+      toast.error(`Escolha o órgão (ou informe nome e sigla) de: ${semOrgao.map((n) => n.nome).join("; ")}.`);
       return;
     }
     setGravando(true);
@@ -360,12 +369,28 @@ export function AtualizacaoDiaria() {
                         <option value="__outro">Outro órgão (digitar)…</option>
                       </select>
                       {outroOrgao[n.chave] && (
-                        <input
-                          className="min-w-64 rounded border border-input bg-card px-2 py-1"
-                          placeholder="Nome do órgão (SIGLA)"
-                          value={orgaosNovos[n.chave] ?? ""}
-                          onChange={(e) => setOrgaosNovos({ ...orgaosNovos, [n.chave]: e.target.value })}
-                        />
+                        <>
+                          <input
+                            className="min-w-64 rounded border border-input bg-card px-2 py-1"
+                            placeholder="Nome por extenso (sem a sigla)"
+                            aria-label="Nome do órgão por extenso"
+                            value={outroNome[n.chave] ?? ""}
+                            onChange={(e) => atualizarOutro(n.chave, e.target.value, outroSigla[n.chave] ?? "")}
+                          />
+                          <input
+                            className="w-28 rounded border border-input bg-card px-2 py-1 uppercase"
+                            placeholder="SIGLA"
+                            aria-label="Sigla do órgão"
+                            maxLength={15}
+                            value={outroSigla[n.chave] ?? ""}
+                            onChange={(e) => atualizarOutro(n.chave, outroNome[n.chave] ?? "", e.target.value)}
+                          />
+                          <span className="basis-full text-muted-foreground">
+                            {orgaosNovos[n.chave]
+                              ? `Será gravado como: ${orgaosNovos[n.chave]}`
+                              : "Preencha nome e sigla separados, por exemplo: Secretaria de Estado da Saúde + SES."}
+                          </span>
+                        </>
                       )}
                     </div>
                   )}
